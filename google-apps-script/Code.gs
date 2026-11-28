@@ -822,14 +822,23 @@ function proofFolder_() {
   PROPS.setProperty("f4ProofFolder", f.getId());
   return f;
 }
-// Дописати в клітинку рядок-посилання, не втрачаючи наявних посилань
-function addLinkLine_(cell, label, url) {
-  const old = cell.getRichTextValue(), oldText = old ? old.getText() : String(cell.getValue() || "");
-  const text = oldText ? oldText + "\n" + label : label, b = SpreadsheetApp.newRichTextValue().setText(text);
-  if (old) { let pos = 0; old.getRuns().forEach((run) => { const t = run.getText(), u = run.getLinkUrl(); if (u) b.setLinkUrl(pos, pos + t.length, u); pos += t.length; }); }
-  b.setLinkUrl(text.length - label.length, text.length, url);
+// Клітинка «Підтвердження»: рядки «📎 назва», кожен — посилання на файл
+function linkLines_(cell) {
+  const rich = cell.getRichTextValue(), text = rich ? rich.getText() : String(cell.getValue() || "");
+  if (!text) return [];
+  const urlAt = [];                                   // для кожного символу — його посилання
+  if (rich) { let pos = 0; rich.getRuns().forEach((run) => { const t = run.getText(), u = run.getLinkUrl(); for (let i = 0; i < t.length; i++) urlAt[pos + i] = u; pos += t.length; }); }
+  let pos = 0;
+  return text.split("\n").map((label) => { const u = urlAt[pos] || ""; pos += label.length + 1; return { label, url: u }; }).filter((x) => x.label.trim());
+}
+function writeLinkLines_(cell, items) {
+  if (!items.length) return cell.setValue("");
+  const text = items.map((x) => x.label).join("\n"), b = SpreadsheetApp.newRichTextValue().setText(text);
+  let pos = 0;
+  items.forEach((x) => { if (x.url) b.setLinkUrl(pos, pos + x.label.length, x.url); pos += x.label.length + 1; });
   cell.setRichTextValue(b.build());
 }
+const addLinkLine_ = (cell, label, url) => writeLinkLines_(cell, linkLines_(cell).concat([{ label, url }]));
 
 // Звіт за день: з дня F4 до 23:59 наступного дня
 const nextDayKey_ = (d) => dayKey_(new Date(d.getTime() + 864e5));
@@ -1541,6 +1550,28 @@ function doPost(e) {
       addLinkLine_(cell, "📎 " + orig, file.getUrl());
     } finally { lock.releaseLock(); }
     logEvent_("F4: файл", stamp_(r.date, "dd.MM.yyyy"), who.name, dev, type, orig + " · " + Math.round(bytes.length / 1024) + " КБ");
+    return json_({ ok: true, mine: myF4_(who.name) });
+  }
+
+  // Прибрати файл зі звіту (поки відкрито вікно звіту): рядок зникає з клітинки, файл — у кошик Диска
+  if (d.action === "f4fileDel") {
+    const who = whoBySession_(d.token, dev, type, ua);
+    if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+    const r = f4Rows_().find((x) => x.id === String(d.id || "") && x.name === who.name);
+    if (!r) return json_({ ok: false, error: "Заявку не знайдено" });
+    if (reportState_(r) !== "open") return json_({ ok: false, error: "Змінювати файли можна лише до 23:59 наступного дня після F4" });
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    let gone = null;
+    try {
+      const cell = f4_().getSheetByName(SHEET_F4).getRange(r.row, F_PROOF), items = linkLines_(cell), i = Number(d.index);
+      if (!(i >= 0 && i < items.length)) return json_({ ok: false, error: "Файл не знайдено", mine: myF4_(who.name) });
+      gone = items.splice(i, 1)[0];
+      writeLinkLines_(cell, items);
+    } finally { lock.releaseLock(); }
+    const fid = (String(gone.url).match(/[-\w]{25,}/) || [])[0];
+    if (fid) { try { DriveApp.getFileById(fid).setTrashed(true); } catch (e) {} }
+    logEvent_("F4: файл прибрано", stamp_(r.date, "dd.MM.yyyy"), who.name, dev, type, gone.label);
     return json_({ ok: true, mine: myF4_(who.name) });
   }
 

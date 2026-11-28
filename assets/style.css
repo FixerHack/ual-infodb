@@ -1072,7 +1072,16 @@ html.ual-maint body > *:not(.block-screen) { display: none !important; }
 .notice-modal-box p a { text-decoration: underline; }
 
 /* F4: підтвердження до звіту */
-.f4-proof-pick { display: block; margin-top: 10px; font-weight: 600; cursor: pointer; }
-.f4-proof-pick input { display: block; margin-top: 6px; font: inherit; font-weight: 400; max-width: 100%; }
-.f4-proof-hint { font-size: .82rem; color: var(--muted); margin-top: 4px; }
-.f4-proofs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.f4-proof { margin-top: 12px; display: grid; gap: 8px; justify-items: start; }
+.f4-pending:empty { display: none; }
+.f4-pending, .f4-proofs { display: flex; flex-wrap: wrap; gap: 6px; }
+.f4-proofs { margin-top: 8px; }
+.f4-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 6px 6px 12px; border-radius: 999px;
+  background: color-mix(in srgb, var(--violet, #6c6fe0) 14%, var(--bg)); border: 1px solid var(--line); font-size: .88rem; }
+.f4-file.done { background: color-mix(in srgb, #3fa36b 14%, var(--bg)); }
+.f4-file small { color: var(--muted); }
+.f4-file-x { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 0; cursor: pointer; font-size: 12px; line-height: 1;
+  background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.f4-file-x:hover { background: #e5484d; color: #fff; }
+.f4-addfile[hidden] { display: none; }
+.f4-proof-hint { font-size: .82rem; color: var(--muted); }

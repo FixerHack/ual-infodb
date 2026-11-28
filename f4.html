@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261180">
+  <link rel="stylesheet" href="assets/style.css?v=20261181">
 </head>
 <body>
 <main>
@@ -133,37 +133,78 @@ function reportBlock(r) {
   return `<div class="f4-report" data-id="${esc(r.id)}">${reportForm(r, dl, false)}</div>`;
 }
 function reportForm(r, dl, edit) {
-  return `<form class="f4-report-form" data-id="${esc(r.id)}"${edit ? " hidden" : ""}>
+  return `<form class="f4-report-form" data-id="${esc(r.id)}" data-left="${5 - (r.proof || []).length}"${edit ? " hidden" : ""}>
       <label class="f4-label">📝 Звіт за день <span class="f4-dl">${dl}</span></label>
       <textarea class="field" rows="4" maxlength="3000" placeholder="Як минув день: що робив(ла), де був(ла), що встиг(ла)">${edit ? esc(r.report) : ""}</textarea>
-      ${(r.proof || []).length < 5 ? `<label class="f4-proof-pick">📎 Додати підтвердження — фото, відео чи файл
-        <input type="file" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt"></label>
-      <div class="f4-proof-hint">До ${5 - (r.proof || []).length} файл(ів), кожен до 10 МБ. Довге відео — залий на Диск чи YouTube і встав посилання в текст.</div>` : ""}
       ${edit ? "" : proofList(r)}
+      ${(r.proof || []).length < 5 ? `<div class="f4-proof">
+        <div class="f4-pending"></div>
+        <button type="button" class="btn ghost small f4-addfile" data-addfile>📎 Додати фото, відео чи файл</button>
+        <input type="file" multiple hidden accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt">
+        <div class="f4-proof-hint">Ще до ${5 - (r.proof || []).length} файл(ів), кожен до 10 МБ — можна з різних папок. Довге відео — залий на Диск чи YouTube і встав посилання в текст.</div>
+      </div>` : ""}
       <div class="f4-report-actions"><button class="btn small" type="submit">${edit ? "Зберегти" : "Надіслати звіт"}</button>
         ${edit ? `<button class="btn ghost small" type="button" data-cancel>Скасувати</button>` : ""}</div>
     </form>`;
 }
-const proofList = (r) => (r.proof || []).length ? `<div class="f4-proofs">${r.proof.map((x) => `<span class="chip">${esc(x)}</span>`).join("")}</div>` : "";
+// Уже завантажені файли; поки вікно звіту відкрите — з ✕ (файл зникне зі звіту й піде в кошик Диска)
+const proofList = (r) => (r.proof || []).length ? `<div class="f4-proofs">${r.proof.map((x, i) => `<span class="f4-file done">${esc(x)}${
+  r.reportState === "open" ? `<button type="button" class="f4-file-x" data-rmproof="${i}" data-id="${esc(r.id)}" aria-label="Прибрати файл">✕</button>` : ""}</span>`).join("")}</div>` : "";
+const pending = new WeakMap();                        // форма → вибрані, ще не надіслані файли
+const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " МБ" : Math.max(1, Math.round(n / 1024)) + " КБ");
+function renderPending(form) {
+  const list = pending.get(form) || [], box = form.querySelector(".f4-pending"), left = Number(form.dataset.left || 0);
+  if (box) box.innerHTML = list.map((f, i) => `<span class="f4-file">📎 ${esc(f.name)} <small>${kb(f.size)}</small>
+    <button type="button" class="f4-file-x" data-rmpending="${i}" aria-label="Прибрати">✕</button></span>`).join("");
+  const add = form.querySelector("[data-addfile]");
+  if (add) add.hidden = list.length >= left;
+}
 const MAX_PROOF = 10 * 1024 * 1024;
 const readB64 = (file) => new Promise((ok, fail) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1] || ""); fr.onerror = fail; fr.readAsDataURL(file); });
 // «Редагувати» — показуємо форму з текстом звіту замість самого звіту; «Скасувати» — назад
-$("mine").addEventListener("click", (e) => {
+$("mine").addEventListener("click", async (e) => {
+  const pf = e.target.closest(".f4-report-form");
+  if (e.target.closest("[data-addfile]")) { pf.querySelector('input[type="file"]').click(); return; }
+  const rp = e.target.closest("[data-rmpending]");
+  if (rp) { const list = pending.get(pf) || []; list.splice(Number(rp.dataset.rmpending), 1); pending.set(pf, list); renderPending(pf); return; }
+  const rm = e.target.closest("[data-rmproof]");
+  if (rm) {
+    if (!confirm("Прибрати цей файл зі звіту?")) return;
+    rm.disabled = true;
+    const r = await post({ action: "f4fileDel", id: rm.dataset.id, index: Number(rm.dataset.rmproof) });
+    if (r.auth === false) { UAL.clearIdentity(); return needLogin(r.test !== false); }
+    if (r.mine) renderMine(r.mine);
+    toast(r.ok ? "Файл прибрано" : r.error, r.ok ? "ok" : "err");
+    return;
+  }
   const box = e.target.closest(".f4-report");
   if (!box) return;
   const view = box.querySelector(".f4-report-text"), form = box.querySelector(".f4-report-form");
   if (e.target.closest("[data-edit]")) { view.hidden = true; form.hidden = false; const ta = form.querySelector("textarea"); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
-  if (e.target.closest("[data-cancel]")) { form.hidden = true; view.hidden = false; form.reset(); }
+  if (e.target.closest("[data-cancel]")) { form.hidden = true; view.hidden = false; form.reset(); pending.delete(form); renderPending(form); }
+});
+// Вибрали файли — додаємо до списку (а не замінюємо), перевіряємо розмір і кількість
+$("mine").addEventListener("change", (e) => {
+  const inp = e.target.closest('.f4-report-form input[type="file"]');
+  if (!inp) return;
+  const form = inp.closest(".f4-report-form"), list = pending.get(form) || [], left = Number(form.dataset.left || 0);
+  for (const f of inp.files) {
+    if (list.some((x) => x.name === f.name && x.size === f.size)) continue;
+    if (f.size > MAX_PROOF) { toast(`«${f.name}» більший за 10 МБ — залий на Диск чи YouTube і встав посилання в текст`, "err"); continue; }
+    if (list.length >= left) { toast(`Можна додати ще лише ${left} файл(ів)`, "err"); break; }
+    list.push(f);
+  }
+  inp.value = "";
+  pending.set(form, list);
+  renderPending(form);
 });
 $("mine").addEventListener("submit", async (e) => {
   const f = e.target.closest(".f4-report-form");
   if (!f) return;
   e.preventDefault();
-  const ta = f.querySelector("textarea"), btn = f.querySelector("button");
+  const ta = f.querySelector("textarea"), btn = f.querySelector('button[type="submit"]');
   if (ta.value.trim().length < 10) { toast("Напиши звіт трохи докладніше", "err"); return ta.focus(); }
-  const files = [...(f.querySelector('input[type="file"]')?.files || [])];
-  const big = files.find((x) => x.size > MAX_PROOF);
-  if (big) { toast(`«${big.name}» більший за 10 МБ — залий на Диск чи YouTube і встав посилання в текст`, "err"); return; }
+  const files = (pending.get(f) || []).slice();
   btn.disabled = true;
   for (let i = 0; i < files.length; i++) {               // спершу файли — по одному
     btn.textContent = `Завантажуємо файл ${i + 1}/${files.length}…`;
@@ -172,6 +213,7 @@ $("mine").addEventListener("submit", async (e) => {
     catch (err) { fr = { ok: false, error: "Не вдалося прочитати файл" }; }
     if (fr.auth === false) { UAL.clearIdentity(); return needLogin(fr.test !== false); }
     if (!fr.ok) { btn.disabled = false; btn.textContent = "Надіслати звіт"; toast(`«${files[i].name}»: ${fr.error}`, "err"); return; }
+    pending.set(f, files.slice(i + 1)); renderPending(f);   // завантажений — прибираємо зі списку очікування
   }
   btn.textContent = "Надсилаємо…";
   const r = await post({ action: "f4report", id: f.dataset.id, report: ta.value.trim() });
