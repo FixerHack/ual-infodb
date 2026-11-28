@@ -141,7 +141,7 @@ function reportForm(r, dl, edit) {
         <div class="f4-pending"></div>
         <button type="button" class="btn ghost small f4-addfile" data-addfile>📎 Додати фото, відео чи файл</button>
         <input type="file" multiple hidden accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt">
-        <div class="f4-proof-hint">Ще до ${5 - (r.proof || []).length} файл(ів), кожен до 10 МБ — можна з різних папок. Довге відео — залий на Диск чи YouTube і встав посилання в текст.</div>
+        <div class="f4-proof-hint">Ще можна <span class="f4-left">${5 - (r.proof || []).length}</span> — кожен до 10 МБ, можна з різних папок. Довге відео — залий на Диск чи YouTube і встав посилання в текст.</div>
       </div>` : ""}
       <div class="f4-report-actions"><button class="btn small" type="submit">${edit ? "Зберегти" : "Надіслати звіт"}</button>
         ${edit ? `<button class="btn ghost small" type="button" data-cancel>Скасувати</button>` : ""}</div>
@@ -158,6 +158,8 @@ function renderPending(form) {
     <button type="button" class="f4-file-x" data-rmpending="${i}" aria-label="Прибрати">✕</button></span>`).join("");
   const add = form.querySelector("[data-addfile]");
   if (add) add.hidden = list.length >= left;
+  const n = form.querySelector(".f4-left");
+  if (n) n.textContent = Math.max(0, left - list.length);
 }
 const MAX_PROOF = 10 * 1024 * 1024;
 const readB64 = (file) => new Promise((ok, fail) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1] || ""); fr.onerror = fail; fr.readAsDataURL(file); });
