@@ -136,7 +136,7 @@ function reportForm(r, dl, edit) {
   return `<form class="f4-report-form" data-id="${esc(r.id)}" data-left="${5 - (r.proof || []).length}"${edit ? " hidden" : ""}>
       <label class="f4-label">📝 Звіт за день <span class="f4-dl">${dl}</span></label>
       <textarea class="field" rows="4" maxlength="3000" placeholder="Як минув день: що робив(ла), де був(ла), що встиг(ла)">${edit ? esc(r.report) : ""}</textarea>
-      ${edit ? "" : proofList(r)}
+      ${proofList(r)}
       ${(r.proof || []).length < 5 ? `<div class="f4-proof">
         <div class="f4-pending"></div>
         <button type="button" class="btn ghost small f4-addfile" data-addfile>📎 Додати фото, відео чи файл</button>
