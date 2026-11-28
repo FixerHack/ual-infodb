@@ -1070,3 +1070,9 @@ html.ual-maint body > *:not(.block-screen) { display: none !important; }
 .notice-modal-box h2 { margin: 0 0 10px; font-size: 1.25rem; }
 .notice-modal-box p { margin: 0 0 20px; line-height: 1.5; }
 .notice-modal-box p a { text-decoration: underline; }
+
+/* F4: підтвердження до звіту */
+.f4-proof-pick { display: block; margin-top: 10px; font-weight: 600; cursor: pointer; }
+.f4-proof-pick input { display: block; margin-top: 6px; font: inherit; font-weight: 400; max-width: 100%; }
+.f4-proof-hint { font-size: .82rem; color: var(--muted); margin-top: 4px; }
+.f4-proofs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

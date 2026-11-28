@@ -57,8 +57,11 @@ const ONLINE_GAP_MS = 5 * 60 * 1000;   // перерва довша за 5 хв 
 const ONLINE_STEP_MS = 150 * 1000;     // до «Сьогодні» за один пульс зараховуємо не більше 2,5 хв
 const CAL_WEEKS_BACK = 0, CAL_WEEKS = 5; // поточний тиждень + 4 наступні (минулі не показуємо)
 // Колонки «F4 → Запити»
-const F4_HEADERS = ["ID", "Подано", "Студент", "Дата", "Причина", "Рішення", "Коментар", "Інших схвалених F4", "Звіт за день", "Звіт подано", "Бан 3 дні"];
-const F_ID = 1, F_AT = 2, F_NAME = 3, F_DATE = 4, F_REASON = 5, F_STATUS = 6, F_COMMENT = 7, F_COUNT = 8, F_REPORT = 9, F_REPORT_AT = 10, F_BAN = 11;
+const F4_HEADERS = ["ID", "Подано", "Студент", "Дата", "Причина", "Рішення", "Коментар", "Інших схвалених F4", "Звіт за день", "Звіт подано", "Бан 3 дні", "Підтвердження"];
+const F_ID = 1, F_AT = 2, F_NAME = 3, F_DATE = 4, F_REASON = 5, F_STATUS = 6, F_COMMENT = 7, F_COUNT = 8, F_REPORT = 9, F_REPORT_AT = 10, F_BAN = 11, F_PROOF = 12;
+// Підтвердження до звіту: фото / відео / файли — на Диск власника (папка «УАЛ · F4 підтвердження»)
+const PROOF_MAX_BYTES = 10 * 1024 * 1024, PROOF_MAX_FILES = 5, PROOF_FOLDER = "УАЛ · F4 підтвердження";
+const PROOF_MIME = /^(image|video|audio)\/|^application\/(pdf|msword|vnd\.openxmlformats|vnd\.ms-|vnd\.oasis)|^text\/plain$/;
 // Бан F4: 3 відхилені заявки, подані за один день — 3 дні без права подавати
 const F4_BAN_AFTER = 3, F4_BAN_DAYS = 3, SHEET_F4_BANS = "Бани F4";
 const F4_OTHER = "Інше";
@@ -411,6 +414,8 @@ function setupF4_() {
     q.setColumnWidth(F_COUNT, 150);
     q.setColumnWidth(F_REPORT, 420);
     q.setColumnWidth(F_BAN, 90);
+    q.setColumnWidth(F_PROOF, 260);
+    q.getRange(2, F_PROOF, 1000, 1).setWrap(true).setVerticalAlignment("top");
     // фільтри на всі колонки (сортування, статус, ім'я, дата…); за замовчуванням — без минулих днів
     if (!q.getFilter()) q.getRange(1, 1, q.getMaxRows(), F_REPORT_AT).createFilter();
     f4DefaultFilter_(q);
@@ -706,10 +711,11 @@ function f4Rows_() {
   const ss = f4_();
   const q = ss && ss.getSheetByName(SHEET_F4);
   if (!q || q.getLastRow() < 2) return [];
-  return q.getRange(2, 1, q.getLastRow() - 1, F_REPORT_AT).getValues()
+  return q.getRange(2, 1, q.getLastRow() - 1, F_PROOF).getValues()
     .map((r, i) => ({ row: i + 2, id: String(r[F_ID - 1]), at: r[F_AT - 1], name: String(r[F_NAME - 1]).trim(), date: r[F_DATE - 1], reason: String(r[F_REASON - 1]),
                       status: [F4_YES, F4_NO].indexOf(String(r[F_STATUS - 1]).trim()) >= 0 ? String(r[F_STATUS - 1]).trim() : F4_WAIT,
-                      comment: String(r[F_COMMENT - 1] || ""), report: String(r[F_REPORT - 1] || ""), reportAt: r[F_REPORT_AT - 1] }))
+                      comment: String(r[F_COMMENT - 1] || ""), report: String(r[F_REPORT - 1] || ""), reportAt: r[F_REPORT_AT - 1],
+                      proof: String(r[F_PROOF - 1] || "").split("\n").map((x) => x.trim()).filter(Boolean) }))
     .filter((r) => r.name && r.date instanceof Date);
 }
 const isTestF4_ = (r) => String(r.comment).trim().toUpperCase() === "ТЕСТ" || r.name === TEST_ACCOUNT;
@@ -808,6 +814,23 @@ function writeBans_() {
   if (list.length) { sh.getRange(2, 1, list.length, 3).setValues(list); sh.getRange(2, 3, list.length, 1).insertCheckboxes(); }
 }
 
+// Папка для підтверджень (на Диску власника скрипта; доступ — лише в нього, менторам можна поділитися папкою)
+function proofFolder_() {
+  const id = PROPS.getProperty("f4ProofFolder");
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  const f = DriveApp.createFolder(PROOF_FOLDER);
+  PROPS.setProperty("f4ProofFolder", f.getId());
+  return f;
+}
+// Дописати в клітинку рядок-посилання, не втрачаючи наявних посилань
+function addLinkLine_(cell, label, url) {
+  const old = cell.getRichTextValue(), oldText = old ? old.getText() : String(cell.getValue() || "");
+  const text = oldText ? oldText + "\n" + label : label, b = SpreadsheetApp.newRichTextValue().setText(text);
+  if (old) { let pos = 0; old.getRuns().forEach((run) => { const t = run.getText(), u = run.getLinkUrl(); if (u) b.setLinkUrl(pos, pos + t.length, u); pos += t.length; }); }
+  b.setLinkUrl(text.length - label.length, text.length, url);
+  cell.setRichTextValue(b.build());
+}
+
 // Звіт за день: з дня F4 до 23:59 наступного дня
 const nextDayKey_ = (d) => dayKey_(new Date(d.getTime() + 864e5));
 function reportState_(r) {
@@ -888,6 +911,7 @@ function writeCal_(ss, rows, others) {
   // примітка до клітинки (лише приватний): причина, коментар, звіт — видно при наведенні
   const note = (r) => [r.reason && "Причина: " + r.reason, r.at instanceof Date && "Подано: " + stamp_(r.at, "dd.MM HH:mm"),
     r.comment && "Коментар: " + r.comment,
+    r.proof.length && "Підтвердження (" + r.proof.length + "): " + r.proof.join(", ") + " — посилання в «Запитах»",
     r.status === F4_YES && (r.report ? "Звіт" + (r.reportAt instanceof Date ? " (" + stamp_(r.reportAt, "dd.MM HH:mm") + ")" : "") + ": " + r.report : "Звіту ще немає")]
     .filter(Boolean).join("\n\n");
   const label = (r) => CAL_ICON[r.status] + " " + r.name + (others && others(r) ? " (" + others(r) + ")" : "") + (others && isTestF4_(r) ? " · тест" : "");
@@ -985,7 +1009,7 @@ function myF4_(name) {
   return f4Rows_().filter((r) => r.name === name).sort((a, b) => b.date - a.date).slice(0, 30)
     .map((r) => ({ id: r.id, date: dayKey_(r.date), status: r.status, reason: r.reason, comment: r.comment,
                    report: r.report, reportAt: r.reportAt instanceof Date ? r.reportAt.toISOString() : "",
-                   reportState: reportState_(r), deadline: r.status === F4_YES ? nextDayKey_(r.date) : "" }));
+                   reportState: reportState_(r), deadline: r.status === F4_YES ? nextDayKey_(r.date) : "", proof: r.proof }));
 }
 
 // ============================================================================
@@ -1494,6 +1518,32 @@ function doPost(e) {
     return json_({ ok: true });
   }
 
+  // Підтвердження до звіту F4: один файл за запит (base64), лише власник заявки й лише поки відкрито вікно звіту
+  if (d.action === "f4file") {
+    const who = whoBySession_(d.token, dev, type, ua);
+    if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+    const r = f4Rows_().find((x) => x.id === String(d.id || "") && x.name === who.name);
+    if (!r) return json_({ ok: false, error: "Заявку не знайдено" });
+    if (reportState_(r) !== "open") return json_({ ok: false, error: "Файли додають лише разом зі звітом — у день F4 або наступного дня до 23:59" });
+    if (r.proof.length >= PROOF_MAX_FILES) return json_({ ok: false, error: "Можна додати не більше " + PROOF_MAX_FILES + " файлів" });
+    const mime = String(d.mime || "").slice(0, 120);
+    if (!PROOF_MIME.test(mime)) return json_({ ok: false, error: "Такий тип файлу не підходить — фото, відео, аудіо, PDF чи документ" });
+    let bytes;
+    try { bytes = Utilities.base64Decode(String(d.data || "")); } catch (e) { return json_({ ok: false, error: "Файл пошкоджено, спробуй ще раз" }); }
+    if (!bytes.length) return json_({ ok: false, error: "Порожній файл" });
+    if (bytes.length > PROOF_MAX_BYTES) return json_({ ok: false, error: "Файл більший за 10 МБ — завантаж його на Диск чи YouTube і встав посилання в текст звіту" });
+    const orig = String(d.name || "файл").replace(/[\\/:*?"<>|\n\r]+/g, " ").trim().slice(0, 80) || "файл";
+    const file = proofFolder_().createFile(Utilities.newBlob(bytes, mime, orig)).setName(stamp_(r.date, "yyyy-MM-dd") + " · " + who.name + " · " + orig);
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      const cell = f4_().getSheetByName(SHEET_F4).getRange(r.row, F_PROOF);
+      addLinkLine_(cell, "📎 " + orig, file.getUrl());
+    } finally { lock.releaseLock(); }
+    logEvent_("F4: файл", stamp_(r.date, "dd.MM.yyyy"), who.name, dev, type, orig + " · " + Math.round(bytes.length / 1024) + " КБ");
+    return json_({ ok: true, mine: myF4_(who.name) });
+  }
+
   // «Зрозуміло» на повідомленні — дописуємо людину в «Прочитали»
   if (d.action === "noticeSeen") {
     const who = whoBySession_(d.token, dev, type, ua);
@@ -1576,6 +1626,7 @@ function doPost(e) {
       }
       const q = f4_().getSheetByName(SHEET_F4), at = f4FreeRow_(q);
       q.getRange(at, 1, 1, F_REPORT_AT).setValues([[newToken_(), new Date(), who.name, day, reason, F4_WAIT, test || who.name === TEST_ACCOUNT ? "ТЕСТ" : "", "", "", ""]]);
+      q.getRange(at, F_PROOF).setValue("");          // у почищеному рядку могли лишитися старі файли
       logEvent_("F4: заявка", stamp_(day, "dd.MM.yyyy"), who.name, dev, type, "");
       rebuildF4_();
       return json_({ ok: true, mine: myF4_(who.name) });
