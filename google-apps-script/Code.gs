@@ -37,8 +37,11 @@ const SHEET_BDAYS = "Дні народження";   // ПІБ · День · М
 const SHEET_MAINT = "Тех роботи", MAINT_ALL = "Весь сайт";
 const MAINT_SECTIONS = [MAINT_ALL, "Головна", "F4", "Таймлайн", "Бібліотека", "Навчання", "«ГЕНОМ» Лідера", "Самоврядування", "Партнерства", "Учасники", "Дні народження"];
 const SHEET_NOTICES = "Повідомлення";
-const NOTICE_HEADERS = ["ID", "Текст", "Кому", "Показувати з", "Показувати до", "Увімкнено", "Тип", "Прочитали"];
-const N_ID = 1, N_TEXT = 2, N_TO = 3, N_FROM = 4, N_UNTIL = 5, N_ON = 6, N_KIND = 7, N_SEEN = 8;
+const NOTICE_HEADERS = ["ID", "Текст", "Кому", "Показувати з", "Показувати до", "Увімкнено", "Тип", "Прочитали", "Важливість"];
+const N_ID = 1, N_TEXT = 2, N_TO = 3, N_FROM = 4, N_UNTIL = 5, N_ON = 6, N_KIND = 7, N_SEEN = 8, N_LEVEL = 9;
+// Важливість — як виглядає: звичайна смужка / червона смужка / вікно посеред екрану
+const L_INFO = "Звичайне", L_IMPORTANT = "Важливе", L_CRITICAL = "Критичне", N_LEVELS = [L_INFO, L_IMPORTANT, L_CRITICAL];
+const noticeLevel_ = (t) => ({ [L_IMPORTANT]: "important", [L_CRITICAL]: "critical" })[String(t).trim()] || "info";
 const N_ALL = "Усім", N_ONCE = "Одноразове", N_PINNED = "Закріплене";
 // Кому: усім відвідувачам (і без входу) / лише учасникам академії (хто ввійшов) / конкретній людині.
 // Старе «Усім» = учасникам академії.
@@ -1077,7 +1080,13 @@ function setupWarnings_() {
 // ============================================================================
 function setupNotices_(site) {
   let sh = site.getSheetByName(SHEET_NOTICES);
-  if (sh) { sh.getRange(2, N_KIND, 500, 1).setDataValidation(listRule_(N_TYPES)); return sh; }
+  if (sh) {
+    if (!String(sh.getRange(1, N_LEVEL).getValue()).trim()) sh.getRange(1, N_LEVEL).setValue("Важливість").setFontWeight("bold");
+    sh.getRange(2, N_KIND, 500, 1).setDataValidation(listRule_(N_TYPES));
+    sh.getRange(2, N_LEVEL, 500, 1).setDataValidation(listRule_(N_LEVELS));
+    fillNotices_();
+    return sh;
+  }
   sh = site.insertSheet(SHEET_NOTICES, 1);
   bold_(sh, NOTICE_HEADERS);
   sh.setFrozenRows(1);
@@ -1087,25 +1096,31 @@ function setupNotices_(site) {
   sh.getRange(2, N_SEEN, 500, 1).setWrap(true).setVerticalAlignment("top");
   sh.getRange(2, N_FROM, 500, 2).setNumberFormat("dd.MM.yyyy HH:mm");
   sh.getRange(2, N_KIND, 500, 1).setDataValidation(listRule_(N_TYPES));
-  sh.getRange(1, 10).setValue("Новий рядок = нове повідомлення. Кому: «Учасникам академії» (хто ввійшов), «Усім (і гостям)» або конкретна людина. Дати можна не ставити. "
+  sh.getRange(2, N_LEVEL, 500, 1).setDataValidation(listRule_(N_LEVELS));
+  sh.getRange(1, 11).setValue("Новий рядок = нове повідомлення. Кому: «Учасникам академії» (хто ввійшов), «Усім (і гостям)» або конкретна людина. Дати можна не ставити. "
     + "Зняти «Увімкнено» — сховати. Тип: Одноразове — людина закриває «Зрозуміло» і більше не бачить; "
-    + "Закріплене — закрити не можна, висить, доки не знімеш «Увімкнено». Хто закрив одноразове — у «Прочитали».");
+    + "Закріплене — закрити не можна, висить, доки не знімеш «Увімкнено». Хто закрив одноразове — у «Прочитали». "
+    + "Важливість: Звичайне — смужка, Важливе — червона смужка, Критичне — вікно посеред екрану.");
   return sh;
 }
 // Новий текст — ставимо ID, «Усім», «Звичайне», «Увімкнено» і дату початку, якщо порожні
 function fillNotices_() {
   const sh = siteSheet_(SHEET_NOTICES);
   if (!sh || sh.getLastRow() < 2) return;
-  const n = sh.getLastRow() - 1, v = sh.getRange(2, 1, n, N_SEEN).getValues();
+  const n = sh.getLastRow() - 1, v = sh.getRange(2, 1, n, N_LEVEL).getValues();
   let changed = false;
   v.forEach((r) => {
     if (!String(r[N_TEXT - 1]).trim()) return;
     if (!String(r[N_ID - 1]).trim()) { r[N_ID - 1] = newToken_(); r[N_ON - 1] = true; changed = true; }
     if (!String(r[N_TO - 1]).trim() || String(r[N_TO - 1]).trim() === N_ALL) { r[N_TO - 1] = N_MEMBERS; changed = true; }
+    if (N_LEVELS.indexOf(String(r[N_LEVEL - 1]).trim()) < 0) {        // старі типи «Важливе»/«Критичне» → у важливість
+      const old = String(r[N_KIND - 1]).trim();
+      r[N_LEVEL - 1] = N_LEVELS.indexOf(old) >= 0 ? old : L_INFO; changed = true;
+    }
     if (N_TYPES.indexOf(String(r[N_KIND - 1]).trim()) < 0) { r[N_KIND - 1] = noticeKind_(r[N_KIND - 1]) === "pinned" ? N_PINNED : N_ONCE; changed = true; }
     if (!(r[N_FROM - 1] instanceof Date)) { r[N_FROM - 1] = new Date(); changed = true; }
   });
-  if (changed) sh.getRange(2, 1, n, N_SEEN).setValues(v);
+  if (changed) sh.getRange(2, 1, n, N_LEVEL).setValues(v);
   sh.getRange(2, N_ON, n, 1).insertCheckboxes();
   dropCache_(["notices"]);
 }
@@ -1113,12 +1128,12 @@ function notices_() {
   return cached_("notices", () => {
     const sh = siteSheet_(SHEET_NOTICES);
     if (!sh || sh.getLastRow() < 2) return [];
-    return sh.getRange(2, 1, sh.getLastRow() - 1, N_SEEN).getValues()
+    return sh.getRange(2, 1, sh.getLastRow() - 1, N_LEVEL).getValues()
       .filter((r) => String(r[N_ID - 1]).trim() && String(r[N_TEXT - 1]).trim() && r[N_ON - 1] === true)
       .map((r) => ({ id: String(r[N_ID - 1]).trim(), text: String(r[N_TEXT - 1]).trim().slice(0, 1000), to: String(r[N_TO - 1]).trim() || N_MEMBERS,
                      from: r[N_FROM - 1] instanceof Date ? r[N_FROM - 1].getTime() : 0,
                      until: r[N_UNTIL - 1] instanceof Date ? r[N_UNTIL - 1].getTime() : 0,
-                     kind: noticeKind_(r[N_KIND - 1]),
+                     kind: noticeKind_(r[N_KIND - 1]), level: noticeLevel_(r[N_LEVEL - 1]),
                      seen: String(r[N_SEEN - 1]).split(",").map((x) => x.trim()).filter(Boolean) }));
   });
 }
@@ -1129,7 +1144,7 @@ function noticesFor_(name) {
     const g = noticeGroup_(n.to);
     if (g === "public" ? false : g === "members" ? !name : n.to !== name) return false;
     return (!n.from || n.from <= now) && (!n.until || n.until > now) && (n.kind === "pinned" || !name || n.seen.indexOf(name) < 0);
-  }).map((n) => ({ id: n.id, text: n.text, kind: n.kind, personal: noticeGroup_(n.to) === "person" }));
+  }).map((n) => ({ id: n.id, text: n.text, kind: n.kind, level: n.level, personal: noticeGroup_(n.to) === "person" }));
 }
 function noticeSeen_(id, name) {
   if (!id) return;

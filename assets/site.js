@@ -150,15 +150,39 @@ window.UAL_SECTIONS = SECTIONS;
   const box = document.createElement("div");
   box.className = "admin-notices";
   header.after(box);
-  // Одноразове — «Зрозуміло» закриває назавжди; закріплене 📌 — без кнопки, знімає лише адмін
+  // Тип: одноразове — «Зрозуміло» закриває назавжди; закріплене 📌 — знімає лише адмін.
+  // Важливість: info — смужка, important — червона смужка, critical — вікно посеред екрану.
+  const closedHere = {};                      // закріплене критичне закрили — до наступного відкриття сторінки
+  const head = (n) => (n.personal ? "Тобі від адміністратора" : n.level === "info" ? "Від адміністратора" : "Важливо від адміністратора");
   function showNotices() {
     const all = !onEntry && typeof UAL !== "undefined" && UAL.notices ? UAL.notices() : [];
-    all.sort((a, b) => (a.kind === "pinned" ? 0 : 1) - (b.kind === "pinned" ? 0 : 1));
-    box.innerHTML = all.map((n) => `
-      <div class="site-notice admin-notice${n.kind === "pinned" ? " pinned" : ""}" data-id="${escN(n.id)}">
-        <div class="wrap"><span>${n.kind === "pinned" ? "📌" : "💬"} <b>${n.personal ? "Тобі від адміністратора" : "Від адміністратора"}:</b> ${linkify(n.text)}</span>
+    const bars = all.filter((n) => n.level !== "critical")
+      .sort((a, b) => (a.kind === "pinned" ? 0 : 1) - (b.kind === "pinned" ? 0 : 1) || (a.level === "important" ? 0 : 1) - (b.level === "important" ? 0 : 1));
+    box.innerHTML = bars.map((n) => `
+      <div class="site-notice admin-notice${n.kind === "pinned" ? " pinned" : ""}${n.level === "important" ? " important" : ""}" data-id="${escN(n.id)}">
+        <div class="wrap"><span>${n.level === "important" ? "⚠️" : n.kind === "pinned" ? "📌" : "💬"} <b>${head(n)}:</b> ${linkify(n.text)}</span>
         ${n.kind === "pinned" ? "" : `<button class="btn small ghost" type="button" data-seen>Зрозуміло</button>`}</div>
       </div>`).join("");
+    // Критичне — вікно посеред екрану, по одному
+    const crit = all.find((n) => n.level === "critical" && !closedHere[n.id]);
+    let modal = document.getElementById("notice-modal");
+    if (!crit) { if (modal) modal.remove(); return; }
+    if (modal && modal.dataset.id === crit.id) return;
+    if (modal) modal.remove();
+    modal = document.createElement("div");
+    modal.id = "notice-modal"; modal.className = "notice-modal"; modal.dataset.id = crit.id;
+    modal.innerHTML = `<div class="notice-modal-box" role="alertdialog" aria-modal="true" aria-labelledby="nm-title">
+      <div class="notice-modal-ico">🚨</div>
+      <h2 id="nm-title">${head(crit)}</h2>
+      <p>${linkify(crit.text)}</p>
+      <button class="btn" type="button" data-crit>${crit.kind === "pinned" ? "Закрити" : "Зрозуміло"}</button></div>`;
+    document.body.appendChild(modal);
+    const ok = modal.querySelector("[data-crit]");
+    ok.addEventListener("click", () => {
+      if (crit.kind === "pinned") closedHere[crit.id] = true; else UAL.noticeSeen(crit.id);
+      modal.remove(); showNotices();
+    });
+    ok.focus();
   }
   box.addEventListener("click", (e) => {
     const b = e.target.closest("[data-seen]");
