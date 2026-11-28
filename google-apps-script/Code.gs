@@ -61,6 +61,7 @@ const F4_HEADERS = ["ID", "Подано", "Студент", "Дата", "При�
 const F_ID = 1, F_AT = 2, F_NAME = 3, F_DATE = 4, F_REASON = 5, F_STATUS = 6, F_COMMENT = 7, F_COUNT = 8, F_REPORT = 9, F_REPORT_AT = 10, F_BAN = 11, F_PROOF = 12;
 // Підтвердження до звіту: фото / відео / файли — на Диск власника (папка «УАЛ · F4 підтвердження»)
 const PROOF_MAX_BYTES = 10 * 1024 * 1024, PROOF_MAX_FILES = 5, PROOF_FOLDER = "УАЛ · F4 підтвердження";
+const PROOF_KEEP_DAYS = 14, PROOF_GONE = "🗑 файли видалено автоматично (" + PROOF_KEEP_DAYS + " днів)";
 const PROOF_MIME = /^(image|video|audio)\/|^application\/(pdf|msword|vnd\.openxmlformats|vnd\.ms-|vnd\.oasis)|^text\/plain$/;
 // Бан F4: 3 відхилені заявки, подані за один день — 3 дні без права подавати
 const F4_BAN_AFTER = 3, F4_BAN_DAYS = 3, SHEET_F4_BANS = "Бани F4";
@@ -716,7 +717,7 @@ function f4Rows_() {
     .map((r, i) => ({ row: i + 2, id: String(r[F_ID - 1]), at: r[F_AT - 1], name: String(r[F_NAME - 1]).trim(), date: r[F_DATE - 1], reason: String(r[F_REASON - 1]),
                       status: [F4_YES, F4_NO].indexOf(String(r[F_STATUS - 1]).trim()) >= 0 ? String(r[F_STATUS - 1]).trim() : F4_WAIT,
                       comment: String(r[F_COMMENT - 1] || ""), report: String(r[F_REPORT - 1] || ""), reportAt: r[F_REPORT_AT - 1],
-                      proof: String(r[F_PROOF - 1] || "").split("\n").map((x) => x.trim()).filter(Boolean) }))
+                      proof: String(r[F_PROOF - 1] || "").split("\n").map((x) => x.trim()).filter((x) => x && x.indexOf("🗑") !== 0) }))
     .filter((r) => r.name && r.date instanceof Date);
 }
 const isTestF4_ = (r) => String(r.comment).trim().toUpperCase() === "ТЕСТ" || r.name === TEST_ACCOUNT;
@@ -839,6 +840,26 @@ function syncProofAccess_() {
     if (add.length) folder.addViewers(add);
     folder.getViewers().forEach((u) => { const e = (u.getEmail() || "").toLowerCase(); if (e && !want[e]) folder.removeViewer(e); });
   } catch (e) { Logger.log("Доступ до папки підтверджень: " + e); }
+}
+// Щоночі: файли старші за 14 днів — у кошик Диска (звідти ще 30 днів можна відновити),
+// у «Запитах» їхні рядки замінюємо позначкою «🗑 файли видалено автоматично».
+function cleanupProofs_() {
+  const id = PROPS.getProperty("f4ProofFolder"), q = f4_() && f4_().getSheetByName(SHEET_F4);
+  if (!id || !q) return;
+  const limit = Date.now() - PROOF_KEEP_DAYS * 864e5, gone = {};
+  try {
+    const it = DriveApp.getFolderById(id).getFiles();
+    while (it.hasNext()) { const f = it.next(); if (f.getDateCreated().getTime() < limit) { gone[f.getId()] = true; f.setTrashed(true); } }
+  } catch (e) { Logger.log("Очищення підтверджень: " + e); return; }
+  if (!Object.keys(gone).length || q.getLastRow() < 2) return;
+  for (let row = 2; row <= q.getLastRow(); row++) {
+    const cell = q.getRange(row, F_PROOF), items = linkLines_(cell);
+    if (!items.length) continue;
+    const keep = items.filter((x) => { const fid = (String(x.url).match(/[-\w]{25,}/) || [])[0]; return !(fid && gone[fid]) && x.label.indexOf("🗑") !== 0; });
+    if (keep.length === items.length) continue;
+    writeLinkLines_(cell, keep.concat([{ label: PROOF_GONE, url: "" }]));
+  }
+  logEvent_("F4: старі файли видалено", "", "", "", "", Object.keys(gone).length + " файл(ів), старших за " + PROOF_KEEP_DAYS + " днів");
 }
 // Клітинка «Підтвердження»: рядки «📎 назва», кожен — посилання на файл
 function linkLines_(cell) {
@@ -1028,6 +1049,7 @@ function refreshFilter_(q) {
 function onF4Daily() {
   expireBans_();
   syncProofAccess_();
+  cleanupProofs_();
   const q = f4_() && f4_().getSheetByName(SHEET_F4);
   if (q) f4DefaultFilter_(q);
   rebuildF4_();
