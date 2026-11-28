@@ -433,6 +433,7 @@ function setupF4_() {
   if (rs.getLastRow() < 2 || !f4Reasons_().length) rs.getRange(2, 1, F4_REASONS.length, 1).setValues(F4_REASONS.map((x) => [x]));
   rebuildF4_();
   writeBans_();
+  syncProofAccess_();
 }
 
 function statusColors_(sh, a1) {
@@ -814,13 +815,30 @@ function writeBans_() {
   if (list.length) { sh.getRange(2, 1, list.length, 3).setValues(list); sh.getRange(2, 3, list.length, 1).insertCheckboxes(); }
 }
 
-// Папка для підтверджень (на Диску власника скрипта; доступ — лише в нього, менторам можна поділитися папкою)
+// Папка для підтверджень (на Диску власника скрипта); доступ — як у приватної таблиці F4 (syncProofAccess_)
 function proofFolder_() {
   const id = PROPS.getProperty("f4ProofFolder");
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
   const f = DriveApp.createFolder(PROOF_FOLDER);
   PROPS.setProperty("f4ProofFolder", f.getId());
   return f;
+}
+// Доступ до папки з підтвердженнями = доступ до приватної таблиці «УАЛ · F4» (лише перегляд).
+// Додали людину до таблиці — бачить файли; прибрали — доступ до папки теж знімається.
+function syncProofAccess_() {
+  const ss = f4_(), id = PROPS.getProperty("f4ProofFolder");
+  if (!ss || !id) return;
+  try {
+    const folder = DriveApp.getFolderById(id), file = DriveApp.getFileById(ss.getId());
+    const owner = (file.getOwner() && file.getOwner().getEmail() || "").toLowerCase();
+    const want = {};
+    file.getEditors().concat(file.getViewers()).forEach((u) => { const e = (u.getEmail() || "").toLowerCase(); if (e && e !== owner) want[e] = true; });
+    const have = {};
+    folder.getViewers().concat(folder.getEditors()).forEach((u) => { const e = (u.getEmail() || "").toLowerCase(); if (e) have[e] = true; });
+    const add = Object.keys(want).filter((e) => !have[e]);
+    if (add.length) folder.addViewers(add);
+    folder.getViewers().forEach((u) => { const e = (u.getEmail() || "").toLowerCase(); if (e && !want[e]) folder.removeViewer(e); });
+  } catch (e) { Logger.log("Доступ до папки підтверджень: " + e); }
 }
 // Клітинка «Підтвердження»: рядки «📎 назва», кожен — посилання на файл
 function linkLines_(cell) {
@@ -1009,6 +1027,7 @@ function refreshFilter_(q) {
 
 function onF4Daily() {
   expireBans_();
+  syncProofAccess_();
   const q = f4_() && f4_().getSheetByName(SHEET_F4);
   if (q) f4DefaultFilter_(q);
   rebuildF4_();
@@ -1549,6 +1568,7 @@ function doPost(e) {
       const cell = f4_().getSheetByName(SHEET_F4).getRange(r.row, F_PROOF);
       addLinkLine_(cell, "📎 " + orig, file.getUrl());
     } finally { lock.releaseLock(); }
+    syncProofAccess_();
     logEvent_("F4: файл", stamp_(r.date, "dd.MM.yyyy"), who.name, dev, type, orig + " · " + Math.round(bytes.length / 1024) + " КБ");
     return json_({ ok: true, mine: myF4_(who.name) });
   }
