@@ -92,7 +92,8 @@ const ROLE_STUDENT = "Студент", ROLE_MENTOR = "Ментор", ROLE_ADMIN 
 const isStaff_ = (role) => role === ROLE_MENTOR || role === ROLE_HEAD;
 const TEST_ACCOUNT = "Тестовий акаунт";
 const ROLE_LEFT = "Пішов(ла) з УАЛ"; // доступ закрито; у «Учасниках» — у розділі «Пішли з УАЛ»
-const F4_WAIT = "На розгляді", F4_YES = "Дозволено", F4_NO = "Заборонено";
+const F4_WAIT = "На розгляді", F4_YES = "Дозволено", F4_NO = "Заборонено", F4_CANCEL = "Скасовано";
+const F4_CANCEL_HOUR = 22;   // дозволений F4 можна скасувати до 22:00 попереднього дня
 const ACC_WAIT = "Очікує", ACC_YES = "Підтвердити", ACC_NO = "Відхилити", ACC_DONE = "Підтверджено", ACC_REJ = "Відхилено";
 const SITE_URL = "https://fixerhack.github.io/ual-infodb/";
 const MAX_EVENTS = 5000;       // скільки останніх рядків тримати в «Логах»
@@ -414,6 +415,8 @@ function setupF4_() {
     q.getRange(2, F_REPORT, 1000, 1).setWrap(true).setVerticalAlignment("top");
     q.setColumnWidth(F_COUNT, 150);
     q.setColumnWidth(F_REPORT, 420);
+    q.getRange(2, F_STATUS, 999, 1).setDataValidation(listRule_([F4_WAIT, F4_YES, F4_NO, F4_CANCEL]));
+    statusColors_(q, "F2:F");
     q.setColumnWidth(F_BAN, 90);
     q.setColumnWidth(F_PROOF, 260);
     q.getRange(2, F_PROOF, 1000, 1).setWrap(true).setVerticalAlignment("top");
@@ -443,6 +446,7 @@ function statusColors_(sh, a1) {
     SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(F4_YES).setBackground("#e2f5ea").setFontColor("#1f8a5a").setBold(true).setRanges([col]).build(),
     SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(F4_NO).setBackground("#fde8ec").setFontColor("#c4465d").setBold(true).setRanges([col]).build(),
     SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(F4_WAIT).setBackground("#fff4d6").setFontColor("#8a6a12").setRanges([col]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(F4_CANCEL).setBackground("#eeeeee").setFontColor("#8a8a8a").setItalic(true).setRanges([col]).build(),
   ]);
 }
 
@@ -715,12 +719,12 @@ function f4Rows_() {
   if (!q || q.getLastRow() < 2) return [];
   return q.getRange(2, 1, q.getLastRow() - 1, F_PROOF).getValues()
     .map((r, i) => ({ row: i + 2, id: String(r[F_ID - 1]), at: r[F_AT - 1], name: String(r[F_NAME - 1]).trim(), date: r[F_DATE - 1], reason: String(r[F_REASON - 1]),
-                      status: [F4_YES, F4_NO].indexOf(String(r[F_STATUS - 1]).trim()) >= 0 ? String(r[F_STATUS - 1]).trim() : F4_WAIT,
+                      status: [F4_YES, F4_NO, F4_CANCEL].indexOf(String(r[F_STATUS - 1]).trim()) >= 0 ? String(r[F_STATUS - 1]).trim() : F4_WAIT,
                       comment: String(r[F_COMMENT - 1] || ""), report: String(r[F_REPORT - 1] || ""), reportAt: r[F_REPORT_AT - 1],
                       proof: String(r[F_PROOF - 1] || "").split("\n").map((x) => x.trim()).filter((x) => x && x.indexOf("🗑") !== 0) }))
     .filter((r) => r.name && r.date instanceof Date);
 }
-const isTestF4_ = (r) => String(r.comment).trim().toUpperCase() === "ТЕСТ" || r.name === TEST_ACCOUNT;
+const isTestF4_ = (r) => /^ТЕСТ(\s|·|$)/.test(String(r.comment).trim().toUpperCase()) || r.name === TEST_ACCOUNT;
 
 // Причини зі списку (аркуш «Причини» в приватній таблиці F4)
 function f4Reasons_() {
@@ -879,6 +883,15 @@ function writeLinkLines_(cell, items) {
 }
 const addLinkLine_ = (cell, label, url) => writeLinkLines_(cell, linkLines_(cell).concat([{ label, url }]));
 
+// До коли можна скасувати: на розгляді — до кінця дня F4; дозволену — до 22:00 попереднього дня; інакше — null
+function cancelUntil_(r) {
+  if (r.status !== F4_WAIT && r.status !== F4_YES) return null;
+  const d = r.date, until = r.status === F4_YES
+    ? new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, F4_CANCEL_HOUR, 0, 0)
+    : new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59);
+  return Date.now() < until.getTime() ? until : null;
+}
+
 // Звіт за день: з дня F4 до 23:59 наступного дня
 const nextDayKey_ = (d) => dayKey_(new Date(d.getTime() + 864e5));
 function reportState_(r) {
@@ -922,8 +935,8 @@ function rebuildF4_() {
     if (lastRow >= 2) q.getRange(2, F_BAN, lastRow - 1, 1).insertCheckboxes();
   }
   autoBanF4_(rows);
-  if (pv) writeCal_(pv, rows, others);
-  if (pub) writeCal_(pub, rows.filter((r) => r.status !== F4_NO && (f4Test_() || !isTestF4_(r))), null);
+  if (pv) writeCal_(pv, rows.filter((r) => r.status !== F4_CANCEL), others);
+  if (pub) writeCal_(pub, rows.filter((r) => r.status !== F4_NO && r.status !== F4_CANCEL && (f4Test_() || !isTestF4_(r))), null);
 }
 
 // «Календар»: тиждень — рядок дат і під ним по рядку на кожну заявку; Пн…Нд у колонках.
@@ -1059,7 +1072,8 @@ function myF4_(name) {
   return f4Rows_().filter((r) => r.name === name).sort((a, b) => b.date - a.date).slice(0, 30)
     .map((r) => ({ id: r.id, date: dayKey_(r.date), status: r.status, reason: r.reason, comment: r.comment,
                    report: r.report, reportAt: r.reportAt instanceof Date ? r.reportAt.toISOString() : "",
-                   reportState: reportState_(r), deadline: r.status === F4_YES ? nextDayKey_(r.date) : "", proof: r.proof }));
+                   reportState: reportState_(r), deadline: r.status === F4_YES ? nextDayKey_(r.date) : "", proof: r.proof,
+                   cancelUntil: cancelUntil_(r) ? cancelUntil_(r).toISOString() : "" }));
 }
 
 // ============================================================================
@@ -1694,7 +1708,7 @@ function doPost(e) {
         if (text.length < 5) return json_({ ok: false, error: "Напиши причину трохи докладніше" });
         reason = list.length ? F4_OTHER + ": " + text : text;
       }
-      if (f4Rows_().some((r) => r.name === who.name && dayKey_(r.date) === dayKey_(day) && r.status !== F4_NO)) {
+      if (f4Rows_().some((r) => r.name === who.name && dayKey_(r.date) === dayKey_(day) && r.status !== F4_NO && r.status !== F4_CANCEL)) {
         return json_({ ok: false, error: "На цей день у тебе вже є заявка", mine: myF4_(who.name) });
       }
       const q = f4_().getSheetByName(SHEET_F4), at = f4FreeRow_(q);
@@ -1706,6 +1720,23 @@ function doPost(e) {
     }
 
     // F4: звіт за дозволений день (з дня F4 до 23:59 наступного дня)
+    // Скасувати свою заявку: «Скасовано» в «Рішенні» + позначка в «Коментарі». Бан за це не дається.
+    if (d.action === "f4cancel") {
+      if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+      const r = f4Rows_().find((x) => x.id === String(d.id || "") && x.name === who.name);
+      if (!r) return json_({ ok: false, error: "Заявку не знайдено" });
+      if (r.status === F4_CANCEL) return json_({ ok: true, mine: myF4_(who.name) });
+      if (!cancelUntil_(r)) return json_({ ok: false, mine: myF4_(who.name), error: r.status === F4_YES
+        ? "Дозволений F4 можна скасувати лише до " + F4_CANCEL_HOUR + ":00 попереднього дня. Напиши адміністратору."
+        : "Цю заявку вже не можна скасувати" });
+      const q = f4_().getSheetByName(SHEET_F4), was = r.status;
+      const note = "скасовано людиною " + stamp_(new Date(), "dd.MM HH:mm") + (was === F4_YES ? " (було дозволено)" : "");
+      q.getRange(r.row, F_STATUS, 1, 2).setValues([[F4_CANCEL, r.comment ? r.comment + " · " + note : note]]);
+      logEvent_("F4: скасовано", stamp_(r.date, "dd.MM.yyyy"), who.name, dev, type, was === F4_YES ? "було дозволено" : "було на розгляді");
+      rebuildF4_();
+      return json_({ ok: true, mine: myF4_(who.name) });
+    }
+
     if (d.action === "f4report") {
       if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
       const r = f4Rows_().find((x) => x.id === String(d.id || "") && x.name === who.name);

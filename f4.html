@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261181">
+  <link rel="stylesheet" href="assets/style.css?v=20261184">
 </head>
 <body>
 <main>
@@ -68,7 +68,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const pad = (n) => String(n).padStart(2, "0");
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const nice = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("uk-UA", { weekday: "long", day: "numeric", month: "long" }); };
-const STATUS = { "Дозволено": ["yes", "✅ Дозволено"], "Заборонено": ["no", "❌ Заборонено"], "На розгляді": ["wait", "⏳ На розгляді"] };
+const STATUS = { "Дозволено": ["yes", "✅ Дозволено"], "Заборонено": ["no", "❌ Заборонено"], "На розгляді": ["wait", "⏳ На розгляді"], "Скасовано": ["cancel", "🚫 Скасовано"] };
 
 const today = new Date();
 $("date").min = iso(today);
@@ -108,11 +108,19 @@ function renderMine(list) {
         const [cls, label] = STATUS[r.status] || STATUS["На розгляді"];
         return `<article class="f4-item ${cls}">
           <div class="f4-item-top"><b>${esc(nice(r.date))}</b><span class="f4-st ${cls}">${label}</span></div>
-          <p>${esc(r.reason)}</p>${r.comment ? `<div class="f4-comment">💬 ${esc(r.comment)}</div>` : ""}${reportBlock(r)}</article>`;
+          <p>${esc(r.reason)}</p>${r.comment ? `<div class="f4-comment">💬 ${esc(r.comment)}</div>` : ""}${reportBlock(r)}${cancelBlock(r)}</article>`;
       }).join("")
     : `<p class="detail-note">Заявок ще немає.</p>`;
 }
 
+// Скасування: на розгляді — до кінця дня F4; дозволену — до 22:00 попереднього дня (сервер надсилає cancelUntil)
+function cancelBlock(r) {
+  if (!r.cancelUntil) return r.status === "Дозволено" && r.reportState === "soon"
+    ? `<div class="f4-cancel-note">Скасувати дозволений F4 можна було до 22:00 попереднього дня — тепер лише через адміністратора.</div>` : "";
+  const until = new Date(r.cancelUntil).toLocaleString("uk-UA", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  return `<div class="f4-cancel"><button type="button" class="btn ghost small" data-cancel-f4="${esc(r.id)}">Скасувати заявку</button>
+    <span class="f4-cancel-note">можна до ${esc(until)}</span></div>`;
+}
 // Звіт за дозволений день: з дня F4 до 23:59 наступного дня
 const short = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("uk-UA", { day: "numeric", month: "long" }); };
 const stamp = (isoS) => { const d = new Date(isoS); return isNaN(d) ? "" : d.toLocaleString("uk-UA", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }); };
@@ -165,6 +173,17 @@ const MAX_PROOF = 10 * 1024 * 1024;
 const readB64 = (file) => new Promise((ok, fail) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1] || ""); fr.onerror = fail; fr.readAsDataURL(file); });
 // «Редагувати» — показуємо форму з текстом звіту замість самого звіту; «Скасувати» — назад
 $("mine").addEventListener("click", async (e) => {
+  const cb = e.target.closest("[data-cancel-f4]");
+  if (cb) {
+    const item = cb.closest(".f4-item"), approved = item && item.classList.contains("yes");
+    if (!confirm(approved ? "Скасувати дозволений F4? Повернути його вже не вийде — доведеться подавати нову заявку." : "Скасувати цю заявку?")) return;
+    cb.disabled = true; cb.textContent = "Скасовуємо…";
+    const r = await post({ action: "f4cancel", id: cb.dataset.cancelF4 });
+    if (r.auth === false) { UAL.clearIdentity(); return needLogin(r.test !== false); }
+    if (r.mine) renderMine(r.mine); else { cb.disabled = false; cb.textContent = "Скасувати заявку"; }
+    toast(r.ok ? "Заявку скасовано" : r.error, r.ok ? "ok" : "err");
+    return;
+  }
   const pf = e.target.closest(".f4-report-form");
   if (e.target.closest("[data-addfile]")) { pf.querySelector('input[type="file"]').click(); return; }
   const rp = e.target.closest("[data-rmpending]");

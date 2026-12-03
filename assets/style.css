@@ -1085,3 +1085,10 @@ html.ual-maint body > *:not(.block-screen) { display: none !important; }
 .f4-file-x:hover { background: #e5484d; color: #fff; }
 .f4-addfile[hidden] { display: none; }
 .f4-proof-hint { font-size: .82rem; color: var(--muted); }
+
+/* F4: скасування */
+.f4-item.cancel { border-left-color: var(--muted); opacity: .75; }
+.f4-st.cancel { background: color-mix(in srgb, var(--muted) 16%, var(--card)); color: var(--muted); }
+.f4-cancel { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.f4-cancel-note { font-size: .82rem; color: var(--muted); }
+div.f4-cancel-note { margin-top: 8px; }
