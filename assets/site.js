@@ -4,6 +4,11 @@
 const SECTIONS = [
   { title: "Головна", home: true, pages: [{ href: "./", title: "Головна" }, { href: "vhid", title: "Хто ти?", hidden: true }] },
   {
+    title: "Розклад", icon: "🗓️", accent: "#2f6fed",
+    desc: "Розклад дня й тижня, чергові ментори — лише для своїх",
+    pages: [{ href: "rozklad", title: "Розклад" }],
+  },
+  {
     title: "F4", icon: "📝", accent: "#e07a5f",
     desc: "Заявка на вільний день: подати, стежити за рішенням, звіт",
     pages: [{ href: "f4", title: "Заявка на вільний день" }],
