@@ -31,7 +31,7 @@ const UAL = (() => {
   let gate = get("ual-gate");                    // "1" — вхід обов'язковий, "0" — ні, "" — ще не знаємо
   if (gate === "1" && !token) toVhid();
   function setIdentity(t, name, r) { token = t; me = name; role = r || role || ""; set("ual-token", t); set("ual-me", name); set("ual-role", role); }
-  function clearIdentity() { token = ""; me = ""; role = ""; try { ["ual-token", "ual-me", "ual-role", "ual-bdays", "ual-sched"].forEach((k) => localStorage.removeItem(k)); } catch (e) {} }
+  function clearIdentity() { token = ""; me = ""; role = ""; try { ["ual-token", "ual-me", "ual-role", "ual-bdays"].forEach((k) => localStorage.removeItem(k)); } catch (e) {} }
 
   // «iPhone · Safari», «Windows · Chrome» …
   const u = navigator.userAgent;

@@ -32,12 +32,10 @@ const SHEET_F4_PUB = "Заявки";
 const SHEET_F4_REASONS = "Причини";
 const SHEET_F4_CAL = "Календар";
 const SHEET_ONLINE = "Онлайн";
-const SHEET_BDAYS = "Дні народження";
-// Розклад: події (Дата · Початок · Кінець · Подія · Деталі · Мітка) і дні (Дата · Черговий · Нічний · Немає на програмі)
-const SHEET_SCHED = "Розклад", SHEET_SCHED_DAYS = "Розклад · день";   // ПІБ · День · Місяць — сайт віддає лише тим, хто ввійшов
+const SHEET_BDAYS = "Дні народження";   // ПІБ · День · Місяць — сайт віддає лише тим, хто ввійшов
 // Тех роботи: «Весь сайт» або окремі розділи (назви — як у меню сайту, assets/site.js → SECTIONS)
 const SHEET_MAINT = "Тех роботи", MAINT_ALL = "Весь сайт";
-const MAINT_SECTIONS = [MAINT_ALL, "Головна", "Розклад", "F4", "Таймлайн", "Бібліотека", "Навчання", "«ГЕНОМ» Лідера", "Самоврядування", "Партнерства", "Учасники", "Дні народження"];
+const MAINT_SECTIONS = [MAINT_ALL, "Головна", "F4", "Таймлайн", "Бібліотека", "Навчання", "«ГЕНОМ» Лідера", "Самоврядування", "Партнерства", "Учасники", "Дні народження"];
 const SHEET_NOTICES = "Повідомлення";
 const NOTICE_HEADERS = ["ID", "Текст", "Кому", "Показувати з", "Показувати до", "Увімкнено", "Тип", "Прочитали", "Важливість"];
 const N_ID = 1, N_TEXT = 2, N_TO = 3, N_FROM = 4, N_UNTIL = 5, N_ON = 6, N_KIND = 7, N_SEEN = 8, N_LEVEL = 9;
@@ -137,7 +135,7 @@ const siteSheet_ = (name) => site_().getSheetByName(name);
 // Кеш читань (CacheService): сайт питає сервер на кожній сторінці, а читати таблиці щоразу — повільно.
 // Будь-яка зміна таблиць скриптом або вручну (тригери onSiteEdit/onSiteChange/onLibEdit) кеш скидає;
 // про всяк випадок записи живуть щонайбільше CACHE_TTL секунд.
-const CACHE_TTL = 300, SITE_KEYS = ["settings", "blocks", "people", "devices", "notices", "maint", "bdays", "sched"], LIB_KEYS = ["loans"];
+const CACHE_TTL = 300, SITE_KEYS = ["settings", "blocks", "people", "devices", "notices", "maint", "bdays"], LIB_KEYS = ["loans"];
 const cache_ = () => CacheService.getScriptCache();
 function cached_(key, fn) {
   try { const hit = cache_().get(key); if (hit) return JSON.parse(hit); } catch (e) {}
@@ -261,7 +259,6 @@ function setup() {
 
   setupOnline_(site);
   setupBdays_(site);
-  setupSchedule_(site);
   setupNotices_(site);
   setupMaint_(site);
   setupF4_();
@@ -1106,71 +1103,6 @@ function bdays_() {
 }
 
 // ============================================================================
-// Розклад (аркуші «Розклад» і «Розклад · день» у таблиці сайту) — вписує адмін, сайт показує лише учасникам
-// ============================================================================
-function setupSchedule_(site) {
-  let sh = site.getSheetByName(SHEET_SCHED);
-  if (!sh) {
-    sh = site.insertSheet(SHEET_SCHED);
-    bold_(sh, ["Дата", "Початок", "Кінець", "Подія", "Деталі", "Мітка"]);
-    sh.setFrozenRows(1);
-    sh.setColumnWidth(1, 110); sh.setColumnWidths(2, 2, 80); sh.setColumnWidth(4, 260); sh.setColumnWidth(5, 240); sh.setColumnWidth(6, 140);
-    sh.getRange(2, 1, 999, 1).setNumberFormat("dd.MM.yyyy");
-    sh.getRange(2, 2, 999, 2).setNumberFormat("HH:mm");
-    sh.getRange(1, 8).setValue("Одна подія — один рядок. Дата (04.12.2026), початок і кінець (08:20). Подія може мати емодзі: «🐣 Руханка». "
-      + "Деталі — хто веде / де. Мітка — коротка плашка (Руханка, Побутовий час…). Порядок рядків не важливий.");
-  }
-  let sd = site.getSheetByName(SHEET_SCHED_DAYS);
-  if (!sd) {
-    sd = site.insertSheet(SHEET_SCHED_DAYS);
-    bold_(sd, ["Дата", "Черговий ментор", "Нічний ментор", "Немає на програмі"]);
-    sd.setFrozenRows(1);
-    sd.setColumnWidth(1, 110); sd.setColumnWidths(2, 2, 220); sd.setColumnWidth(4, 460);
-    sd.getRange(2, 1, 999, 1).setNumberFormat("dd.MM.yyyy");
-    sd.getRange(1, 6).setValue("Один день — один рядок. «Немає на програмі» — імена через кому.");
-  }
-}
-// Час із клітинки: Date (Google зберігає час як дату 1899 року) або текст «8:20» → «08:20»
-function hhmm_(v) {
-  if (v instanceof Date) return stamp_(v, "HH:mm");
-  const m = String(v || "").trim().match(/^(\d{1,2})[:.](\d{2})/);
-  return m ? ("0" + m[1]).slice(-2) + ":" + m[2] : "";
-}
-function dateKeyOf_(v) {
-  if (v instanceof Date) return dayKey_(v);
-  const m = String(v || "").trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
-  return m ? m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2) : "";
-}
-function scheduleAll_() {
-  return cached_("sched", () => {
-    const out = {}, day = (k) => (out[k] = out[k] || { duty: "", night: "", absent: [], items: [] });
-    const sh = siteSheet_(SHEET_SCHED), sd = siteSheet_(SHEET_SCHED_DAYS);
-    if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach((r) => {
-      const k = dateKeyOf_(r[0]), title = String(r[3] || "").trim();
-      if (!k || !title) return;
-      day(k).items.push({ start: hhmm_(r[1]), end: hhmm_(r[2]), title: title.slice(0, 120), details: String(r[4] || "").trim().slice(0, 200), tag: String(r[5] || "").trim().slice(0, 40) });
-    });
-    if (sd && sd.getLastRow() > 1) sd.getRange(2, 1, sd.getLastRow() - 1, 4).getValues().forEach((r) => {
-      const k = dateKeyOf_(r[0]);
-      if (!k) return;
-      const d = day(k);
-      d.duty = String(r[1] || "").trim(); d.night = String(r[2] || "").trim();
-      d.absent = String(r[3] || "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
-    });
-    Object.keys(out).forEach((k) => out[k].items.sort((a, b) => a.start.localeCompare(b.start)));
-    return out;
-  });
-}
-// Лише потрібний проміжок (за замовчуванням — цей і наступний тиждень)
-function schedule_(from, to) {
-  const all = scheduleAll_(), ok = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x);
-  const now = new Date(), f = ok(from) ? from : dayKey_(new Date(now.getTime() - 7 * 864e5)), t = ok(to) ? to : dayKey_(new Date(now.getTime() + 14 * 864e5));
-  const res = {};
-  Object.keys(all).forEach((k) => { if (k >= f && k <= t) res[k] = all[k]; });
-  return res;
-}
-
-// ============================================================================
 // Тех роботи (аркуш «Тех роботи» в таблиці сайту): галочка — розділ або весь сайт закрито
 // екраном «Технічні роботи». Адміни бачать сайт як завжди (зі смужкою-нагадуванням).
 // ============================================================================
@@ -1605,11 +1537,6 @@ function doGet(e) {
     const status = String(row[7]).trim();
     if (status === ACC_DONE) return json_({ ok: true, status: "ok", name: String(row[2]).trim(), token: String(row[8]).trim() });
     return json_({ ok: true, status: status === ACC_REJ ? "rejected" : "pending" });
-  }
-  if (p.schedule) {                                  // розклад — лише для своїх
-    const who = whoBySession_(p.token);
-    if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
-    return json_({ ok: true, days: schedule_(String(p.from || ""), String(p.to || "")) });
   }
   if (p.birthdays) {                                 // дні народження — лише для своїх
     const who = whoBySession_(p.token);
