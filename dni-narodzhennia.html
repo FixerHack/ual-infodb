@@ -54,7 +54,7 @@ function gate() {
 }
 const MONTHS = ["", "січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
 const MONTH_NAME = ["", "Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
-const first = (n) => n.split(" ").slice(0, 2).reverse().join(" "); // Ім'я Прізвище
+const first = (n) => esc(String(n).split(" ").slice(0, 2).reverse().join(" ")); // Ім'я Прізвище
 
 const today = new Date();
 const tM = today.getMonth() + 1, tD = today.getDate();
@@ -157,7 +157,7 @@ function launchConfetti() {
   })();
 }
 </script>
-<script src="assets/core.js?v=20261178"></script>
+<script src="assets/core.js?v=20261185"></script>
 <script src="assets/site.js?v=20261179"></script>
 </body>
 </html>

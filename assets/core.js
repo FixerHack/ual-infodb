@@ -1,5 +1,10 @@
 // Спільне для всіх сторінок: адреса журналу (Google Apps Script), код цього пристрою і логи переглядів.
 // IP не збираємо: Apps Script його не бачить, а в осередку всі в одному Wi-Fi.
+// Екранування тексту з таблиць перед вставкою в HTML (імена, назви тощо) — спільне для всіх сторінок
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 const UAL_API_URL = "https://script.google.com/macros/s/AKfycbzsEvrB_eoq8d1ABNl3M9M3WNXznP-2vhiNuFHJfIkXLa4m-QPLrCqORxDKFRwOMYE/exec";
 
 // Вхід лише для студентів: вмикається перемикачем «Вхід лише для студентів» у таблиці «УАЛ · Сайт → Налаштування».

@@ -24,10 +24,9 @@
     <div id="out"><div class="card"><div class="skeleton"></div></div></div>
   </div>
 </main>
-<script src="assets/core.js?v=20261178"></script>
+<script src="assets/core.js?v=20261185"></script>
 <script>
 const out = document.getElementById("out");
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const COLORS = ["#5b8def", "#e07a5f", "#4fb8a8", "#8b86d9", "#d8a24a", "#f08da0", "#6c6fe0", "#3fa36b"];
 const color = (n) => COLORS[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
 const initials = (n) => n.split(" ").slice(0, 2).map((w) => w[0]).join("");

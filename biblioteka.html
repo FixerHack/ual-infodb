@@ -73,7 +73,7 @@
   </div>
 </main>
 
-<script src="assets/core.js?v=20261178"></script>
+<script src="assets/core.js?v=20261185"></script>
 <script src="assets/library-data.js?v=20261130"></script>
 <script src="assets/library-data-2.js?v=20261183"></script>
 <script src="assets/library.js?v=20261178"></script>
@@ -149,7 +149,7 @@ function render() {
     return `<a class="book-card" href="knyha?id=${b.id}">
       <div class="bc-cover${b.ratio ? " contain" : ""}"><img src="${b.thumb || b.front}" alt="Обкладинка «${b.title}»" loading="lazy" decoding="async"></div>
       <div class="bc-info">
-        <span class="bc-status ${l ? "taken" : "free"}">${l ? (l.name ? "Зайнята · " + l.name : "На руках") : "Вільна"}</span>
+        <span class="bc-status ${l ? "taken" : "free"}">${l ? (l.name ? "Зайнята · " + esc(l.name) : "На руках") : "Вільна"}</span>
         <h3>${b.title}</h3>
         <div class="bc-author">${aname(b)}</div>
         <div class="bc-genre">${b.genre}</div>

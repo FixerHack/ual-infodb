@@ -24,7 +24,7 @@
   </div>
 </div>
 
-<script src="assets/core.js?v=20261178"></script>
+<script src="assets/core.js?v=20261185"></script>
 <script src="assets/library-data.js?v=20261130"></script>
 <script src="assets/library-data-2.js?v=20261183"></script>
 <script src="assets/library.js?v=20261178"></script>
@@ -109,7 +109,7 @@ function renderStatus(loading) {
   const l = loans[book.id];
   el.className = "bk-status " + (l ? "taken" : "free");
   el.innerHTML = l
-    ? `<div><div class="bk-st-label">Зараз на руках</div><div class="bk-st-name">${l.name || "У когось з осередку"}</div>${l.date ? `<div class="bk-st-date">з ${Library.fmtDate(l.date)}</div>` : ""}</div>
+    ? `<div><div class="bk-st-label">Зараз на руках</div><div class="bk-st-name">${l.name ? esc(l.name) : "У когось з осередку"}</div>${l.date ? `<div class="bk-st-date">з ${Library.fmtDate(l.date)}</div>` : ""}</div>
        <button class="btn ghost" type="button" id="act">Повернути<span class="hide-sm"> книжку</span></button>`
     : `<div><div class="bk-st-label">Статус</div><div class="bk-st-name">Книжка вільна</div></div>
        <button class="btn" type="button" id="act">Взяти<span class="hide-sm"> книжку</span></button>`;
@@ -139,8 +139,8 @@ function askTake() {
     <h3 id="modal-title">Взяти «${book.title}»</h3>
     ${admin
       ? `<p class="detail-note" style="margin-top:0">Ти адмін — можеш записати книжку на будь-кого.</p>
-         <select id="who" class="field">${[...students].sort((a, b) => a.localeCompare(b, "uk")).map((s) => `<option${s === UAL.me ? " selected" : ""}>${s}</option>`).join("")}</select>`
-      : `<p>Книжку буде записано на тебе — <b>${UAL.me}</b>.</p>`}
+         <select id="who" class="field">${[...students].sort((a, b) => a.localeCompare(b, "uk")).map((s) => `<option${s === UAL.me ? " selected" : ""}>${esc(s)}</option>`).join("")}</select>`
+      : `<p>Книжку буде записано на тебе — <b>${esc(UAL.me)}</b>.</p>`}
     <div class="modal-actions"><button class="btn ghost" type="button" data-close>Скасувати</button><button class="btn" type="button" id="ok">Беру</button></div>`);
   document.getElementById("ok").addEventListener("click", async () => {
     const name = admin ? document.getElementById("who").value : UAL.me;
@@ -153,7 +153,7 @@ function askReturn() {
   const l = loans[book.id];
   openModal(`
     <h3 id="modal-title">Повернути «${book.title}»?</h3>
-    <p>Книжку відмітять як повернену на полицю.${l.name ? ` Зараз вона записана на <b>${l.name}</b>.` : ""}</p>
+    <p>Книжку відмітять як повернену на полицю.${l.name ? ` Зараз вона записана на <b>${esc(l.name)}</b>.` : ""}</p>
     <div class="modal-actions"><button class="btn ghost" type="button" data-close>Скасувати</button><button class="btn" type="button" id="ok">Так, повертаю</button></div>`);
   document.getElementById("ok").addEventListener("click", () => send(() => Library.giveBack(book), "Дякуємо! Книжка знову на полиці."));
 }

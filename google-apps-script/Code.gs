@@ -1672,6 +1672,8 @@ function doPost(e) {
     if (d.action === "access") {
       const typed = String(d.name || "").replace(/\s+/g, " ").trim().slice(0, 80);
       if (typed.split(" ").length < 2 || typed.length < 5) return json_({ ok: false, error: "Вкажи прізвище та ім'я" });
+      // лише літери, пробіли, апостроф, дефіс і крапка — щоб у «Людей» не потрапив HTML чи скрипт
+      if (!/^[\p{L}\s'’ʼ.\-]+$/u.test(typed)) return json_({ ok: false, error: "Ім'я може містити лише літери, пробіли, апостроф і дефіс" });
       if (blockOf_(dev)) return json_({ ok: false, error: "З цього пристрою доступ заборонено." });
       // ім'я вписують руками — шукаємо в «Людях» без урахування регістру, апострофів і порядку слів
       const known = findPerson_(typed), name = known ? known.name : typed, isNew = !known;
