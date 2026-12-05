@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261194">
+  <link rel="stylesheet" href="assets/style.css?v=20261195">
 </head>
 <body>
 <main>
@@ -25,6 +25,7 @@
   </div>
 </main>
 <script src="assets/core.js?v=20261185"></script>
+<script src="assets/samovr.js?v=20261195"></script>
 <script>
 const out = document.getElementById("out");
 const CAD = [
@@ -56,7 +57,10 @@ function pick(i) {
     if (r.role === ROLE.head) s.head.push(...names);
     else if (r.role === ROLE.admin) s.admin.push(...names);
     else if (r.role === ROLE.cap) s.caps.push({ where: r.where, names });
-    else if (r.role === ROLE.dh) s.heads.push({ where: r.where, names });
+    else if (r.role === ROLE.dh) {
+      const h = s.heads.find((x) => x.where === r.where);
+      if (h) h.names.push(...names.filter((n) => h.names.indexOf(n) < 0)); else s.heads.push({ where: r.where, names: names.slice() });
+    }
     else if (r.role === ROLE.ds) s.depts[r.where] = (s.depts[r.where] || []).concat(names);
     else if (r.role === ROLE.ks) s.kupky[r.where] = (s.kupky[r.where] || []).concat(names);
   });
@@ -158,7 +162,7 @@ function render(animate) {
         <div class="card sk-lead"><span class="tag">Студадмін тижня</span><div class="sk-names big">${s.admin.length ? s.admin.map(nameChip).join("") : vac}</div>
           <p>Відповідає за план дня, чергових і порядок в осередку. Змінюється щотижня.</p><a class="sk-link" href="studadmin">Хто такий студадмін →</a></div></div>`) +
     sec("03", "Капітани й менторські купки", `<div class="sk-grid">${capCards || `<div class="card">${vac}</div>`}</div>`, `<a href="kapitany">Що роблять капітани →</a>`) +
-    sec("04", "Департаменти", `<div class="sk-grid">${depCards}</div>`, `<a href="departamenty">Усі департаменти й їхні KPI →</a>`);
+    sec("04", "Департаменти", `<div class="sk-grid">${depCards}</div>`, `<a href="depy">Ролі й склад кожного департаменту →</a> · <a href="departamenty">Що роблять департаменти →</a>`);
   const cap = document.getElementById("hall-cap");
   out.querySelectorAll(".hl-seat").forEach((g) => {
     const show = () => {
@@ -186,13 +190,12 @@ function demo() {
     { role: ROLE.head, where: "", c: n("Олена Демченко") },
     { role: ROLE.admin, where: "цього тижня", c: n("Тарас Приклад") },
     ...["Купка Сонця", "Купка Вітру", "Купка Гір"].map((k, i) => ({ role: ROLE.cap, where: k, c: n(["Марко Іванців", "Софія Гнатюк", "Назар Коваль"][i]) })),
-    ...Object.keys(DEPTS).map((d, i) => ({ role: ROLE.dh, where: d, c: n(...(i === 5 ? [] : [["Андрій Бойко", "Дарина Лисенко", "Остап Ткач", "Юлія Савчук", "Максим Олійник", "", "Катерина Шевчук"][i]])) })),
-    ...Object.keys(DEPTS).map((d, i) => ({ role: ROLE.ds, where: d, c: n("Учасник " + (i * 2 + 1), "Учасниця " + (i * 2 + 2)) })),
+    ...SV.toCouncil(SV.demoDepts()),
     ...["Купка Сонця", "Купка Вітру", "Купка Гір"].map((k, i) => ({ role: ROLE.ks, where: k, c: n("Студент " + (i * 3 + 1), "Студентка " + (i * 3 + 2), "Студент " + (i * 3 + 3)) })),
   ];
   DATA = rows; ME = ""; LIVE = 0; CUR = 0;
   render(true);
-  if (!document.getElementById("demo-note")) out.insertAdjacentHTML("beforebegin", `<div id="demo-note" class="warn-box" style="margin-bottom:16px">🧪 Локальний перегляд: вигадані імена. На сайті тут будуть дані з листа «Самоврядування», і лише для залогінених.</div>`);
+  if (!document.getElementById("demo-note")) out.insertAdjacentHTML("beforebegin", `<div id="demo-note" class="warn-box" style="margin-bottom:16px">🧪 Локальний перегляд: вигадані імена. На сайті тут будуть дані з листів «Самоврядування» й «Департаменти», і лише для залогінених.</div>`);
 }
 
 async function load() {
@@ -204,13 +207,13 @@ async function load() {
   if (r.auth === false) { UAL.clearIdentity(); return gate("Спершу підтверди, хто ти"); }
   if (LOCAL && !(r.ok && Array.isArray(r.rows) && r.rows.length)) return demo();
   if (!r.ok || !Array.isArray(r.rows)) { out.innerHTML = `<div class="card"><h3>🛠 Сторінка оновлюється</h3><p>Зайди трохи пізніше.</p></div>`; return; }
-  DATA = r.rows; ME = r.name || "";
+  DATA = r.rows.concat(SV.toCouncil(r.depts, r.leads)); ME = r.name || "";
   LIVE = [2, 1, 0].find((i) => filled(i)) ?? 0;
   CUR = LIVE;
   render(true);
 }
 load();
 </script>
-<script src="assets/site.js?v=20261194"></script>
+<script src="assets/site.js?v=20261195"></script>
 </body>
 </html>

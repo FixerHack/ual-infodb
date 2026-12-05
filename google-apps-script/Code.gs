@@ -33,6 +33,7 @@ const SHEET_F4_REASONS = "Причини";
 const SHEET_F4_CAL = "Календар";
 const SHEET_ONLINE = "Онлайн";
 const SHEET_COUNCIL = "Самоврядування";   // склад самоврядування по каденціях — лише для тих, хто ввійшов
+const SHEET_DEPTS = "Департаменти";       // ролі й активний склад департаментів по каденціях — лише для тих, хто ввійшов
 const SHEET_BDAYS = "Дні народження";   // ПІБ · День · Місяць — сайт віддає лише тим, хто ввійшов
 // Тех роботи: «Весь сайт» або окремі розділи (назви — як у меню сайту, assets/site.js → SECTIONS)
 const SHEET_MAINT = "Тех роботи", MAINT_ALL = "Весь сайт";
@@ -138,7 +139,7 @@ const siteSheet_ = (name) => site_().getSheetByName(name);
 // Кеш читань (CacheService): сайт питає сервер на кожній сторінці, а читати таблиці щоразу — повільно.
 // Будь-яка зміна таблиць скриптом або вручну (тригери onSiteEdit/onSiteChange/onLibEdit) кеш скидає;
 // про всяк випадок записи живуть щонайбільше CACHE_TTL секунд.
-const CACHE_TTL = 300, SITE_KEYS = ["settings", "blocks", "people", "devices", "notices", "maint", "bdays", "council"], LIB_KEYS = ["loans"];
+const CACHE_TTL = 300, SITE_KEYS = ["settings", "blocks", "people", "devices", "notices", "maint", "bdays", "council", "depts"], LIB_KEYS = ["loans"];
 const cache_ = () => CacheService.getScriptCache();
 function cached_(key, fn) {
   try { const hit = cache_().get(key); if (hit) return JSON.parse(hit); } catch (e) {}
@@ -277,7 +278,8 @@ function setup() {
 
   setupOnline_(site);
   setupBdays_(site);
-  setupCouncil_(site);
+  councilNames_(setupCouncil_(site));
+  setupDepts_(site);
   setupNotices_(site);
   setupMaint_(site);
   setupF4_();
@@ -1231,19 +1233,79 @@ function setupCouncil_(site) {
   const capRow = 4;  // 1 — заголовок, 2 — Голова РО, 3 — Студадмін, далі капітани
   const rows = [["Голова РО", ""], ["Студадмін", "цього тижня"]]
     .concat(kup.map((k) => ["Капітан", k]))
-    .concat(C_DEPTS.map((d) => ["Голова департаменту", d]))
-    .concat(C_DEPTS.map((d) => ["Склад департаменту", d]))
     .concat(kup.map((k, i) => ["Склад купки", "=B" + (capRow + i)]));
   sh.getRange(2, 1, rows.length, 2).setValues(rows);
   sh.setFrozenRows(1); sh.setFrozenColumns(2);
   sh.setColumnWidth(1, 190); sh.setColumnWidth(2, 240); sh.setColumnWidths(3, 3, 300);
   sh.getRange("A2:A").setDataValidation(listRule_(C_ROLES));
   sh.getRange(2, 3, 300, 3).setWrap(true).setVerticalAlignment("top");
-  sh.getRange(1, 7).setValue("Як заповнювати: у колонках каденцій — прізвище та ім'я, як у «Людях». У «Складі» — кілька людей через кому або з нового рядка. "
+  sh.getRange(1, 7).setValue("Як заповнювати: у колонках каденцій обирай людину зі спадного списку (імена з «Людей»). Кілька людей у складі купки — додай ще рядок «Склад купки» з тією ж купкою. "
     + "Назви купок вписуй у рядках «Капітан» замість «Купка 1/2/3» — у «Складі купки» вони підтягнуться самі. Можна додавати рядки: роль обирається зі списку. "
-    + "Порожня клітинка — місце вакантне. Поточною на сайті вважається остання каденція, де вже щось заповнено.");
+    + "Порожня клітинка — місце вакантне. Департаменти заповнюються на аркуші «Департаменти». Поточною на сайті вважається остання каденція, де вже щось заповнено.");
   sh.getRange(1, 7).setWrap(true); sh.setColumnWidth(7, 420);
+  councilNames_(sh);
   return sh;
+}
+// Спадний список імен з «Людей» у колонках каденцій (C:E). Не-зі-списку не блокується — лише позначається.
+function councilNames_(sh) {
+  const pp = siteSheet_(SHEET_PEOPLE);
+  if (!sh || !pp) return;
+  const rule = SpreadsheetApp.newDataValidation().requireValueInRange(pp.getRange(2, P_NAME, pp.getMaxRows() - 1, 1), true)
+    .setAllowInvalid(true).setHelpText("Обери людину зі списку «Люди»").build();
+  sh.getRange(2, 3, Math.max(sh.getMaxRows() - 1, 300), 3).setDataValidation(rule);
+}
+
+// ============================================================================
+// Департаменти (аркуш «Департаменти»): ролі кожного департаменту й хто їх виконує в кожній каденції.
+// Департамент · Роль · Каденція I · II · III. Одна людина в клітинці; кілька на ролі — ще рядок з тією ж роллю.
+// «Учасник/ця» — активний склад без окремої ролі. Голова (у Експедицій — менеджер/ка) потрапляє й у залу Ради.
+// ============================================================================
+const D_MEMBER = "Учасник/ця";
+const D_LEADS = ["Голова департаменту", "Менеджер/ка департаменту"];
+const D_ROLES = {
+  "Освіти": ["Голова департаменту", "Робота з викладачами", "Зовнішні спікери та можливості", "Творчі конспекти", "Освітній календар", "Таблички та аналітика"],
+  "Комунікацій": ["Голова департаменту", "Video & photo production", "Копірайтер", "Редактор Instastories", "Архівар", "Зовнішні комунікації"],
+  "Фізичного розвитку та безпеки": ["Голова департаменту", "Щоденна фізична активність", "Змагання та командні тренування", "Інвентар і забезпечення", "Безпека та здоров'я", "Співпраця та культура спорту"],
+  "Суспільний": ["Голова департаменту", "Волонтерський напрямок", "Проєктник", "Можливості", "Партнерства", "Рекрутинг", "Осередкові події"],
+  "Експедицій і традицій": ["Менеджер/ка департаменту", "Домовлятор/ка", "Українізатор/ка", "Хранитель/ка"],
+  "Партнерств": ["Голова департаменту"],
+  "Комфорту і затишку": ["Голова департаменту", "Офіцер дисципліни", "Менеджер ресурсів", "Патімейкер", "Хранитель атмосфери"],
+};
+function setupDepts_(site) {
+  let sh = site.getSheetByName(SHEET_DEPTS);
+  if (!sh) {
+    sh = site.insertSheet(SHEET_DEPTS);
+    bold_(sh, ["Департамент", "Роль", "Каденція I · вересень–листопад", "Каденція II · листопад–лютий", "Каденція III · лютий–червень"]);
+    const rows = [];
+    C_DEPTS.forEach((d) => { (D_ROLES[d] || ["Голова департаменту"]).concat([D_MEMBER, D_MEMBER, D_MEMBER]).forEach((r) => rows.push([d, r])); });
+    sh.getRange(2, 1, rows.length, 2).setValues(rows);
+    sh.setFrozenRows(1); sh.setFrozenColumns(2);
+    sh.setColumnWidth(1, 230); sh.setColumnWidth(2, 250); sh.setColumnWidths(3, 3, 240);
+    sh.getRange("A2:A").setDataValidation(listRule_(C_DEPTS));
+    sh.getRange(1, 7).setValue("Як заповнювати: у колонках каденцій обирай людину зі спадного списку (імена з «Людей»). "
+      + "Порожня клітинка — роль вакантна. Двоє на одній ролі — додай ще рядок з тим самим департаментом і роллю. "
+      + "«Учасник/ця» — активний склад департаменту без окремої ролі; бракує рядків — додай. Роль можна дописати свою. "
+      + "Голова (в Експедицій — менеджер/ка) автоматично сідає в залу Ради осередку.");
+    sh.getRange(1, 7).setWrap(true); sh.setColumnWidth(7, 420);
+  }
+  councilNames_(sh);
+  return sh;
+}
+function depts_() {
+  return cached_("depts", () => {
+    let sh = siteSheet_(SHEET_DEPTS);
+    if (!sh) {
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(10000)) return [];
+      try { sh = siteSheet_(SHEET_DEPTS) || setupDepts_(site_()); } finally { lock.releaseLock(); }
+    }
+    if (sh.getLastRow() < 2) return [];
+    const clean = (v) => String(v == null ? "" : v).replace(/[ \t]+/g, " ").trim();
+    return sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues()
+      .map((r) => ({ dept: clean(r[0]), role: clean(r[1]) || D_MEMBER,
+                     c: [r[2], r[3], r[4]].map((x) => clean(x).split(/\s*[,;\n]\s*/).map((n) => n.trim()).filter(Boolean)) }))
+      .filter((x) => C_DEPTS.indexOf(x.dept) > -1);
+  });
 }
 function council_() {
   return cached_("council", () => {
@@ -1707,7 +1769,7 @@ function doGet(e) {
   if (p.council) {                                   // «Склад самоврядування» і зала Ради осередку — лише для своїх
     const who = whoBySession_(p.token);
     if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
-    return json_({ ok: true, name: who.name, rows: council_() });
+    return json_({ ok: true, name: who.name, rows: council_(), depts: depts_(), leads: D_LEADS, member: D_MEMBER });
   }
   if (p.members) {                                   // «Учасники УАЛ» — лише для своїх
     const who = whoBySession_(p.token);

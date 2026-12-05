@@ -48,6 +48,7 @@ const SECTIONS = [
     pages: [
       { href: "samovryaduvannya", title: "Огляд" },
       { href: "sklad", title: "Склад і зала РО" },
+      { href: "depy", title: "Склад департаментів" },
       { href: "model", title: "Освітня модель" },
       { href: "rada", title: "Рада осередку" },
       { href: "kapitany", title: "Капітани" },

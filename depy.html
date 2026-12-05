@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <title>УАЛ | Склад департаментів</title>
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css?v=20261195">
+</head>
+<body>
+<main>
+  <div class="wrap">
+    <section class="hero">
+      <span class="eyebrow">Лише для студентів і менторів</span>
+      <h1>Склад <span>департаментів</span></h1>
+      <p class="lead">Хто які ролі виконує в кожному департаменті, хто в активному складі й де ще вакансії — окремо для кожної з трьох каденцій.</p>
+    </section>
+    <div id="out"><div class="card"><div class="skeleton"></div></div></div>
+  </div>
+</main>
+<script src="assets/core.js?v=20261185"></script>
+<script src="assets/samovr.js?v=20261195"></script>
+<script>
+const out = document.getElementById("out");
+const { CAD, DEPTS, MENTORS, MEMBER } = SV;
+let LEADS = SV.LEADS, ROWS = [], ME = "", CUR = 0, LIVE = 0;
+
+const COLORS = ["#5b8def", "#e07a5f", "#4fb8a8", "#8b86d9", "#d8a24a", "#f08da0", "#6c6fe0", "#3fa36b"];
+const color = (n) => COLORS[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
+const initials = (n) => n.split(" ").slice(0, 2).map((w) => w[0] || "").join("").toUpperCase();
+const chip = (n) => `<span class="sk-name${n === ME ? " me" : ""}"><span class="ava" style="--acc:${color(n)}">${esc(initials(n))}</span>${esc(n)}${n === ME ? "<small>ти</small>" : ""}</span>`;
+const filled = (i) => ROWS.some((r) => (r.c[i] || []).length);
+
+function gate(msg) {
+  out.innerHTML = `<div class="card"><h3>${msg}</h3><p>Склад департаментів бачать лише студенти й ментори осередку.</p>
+    <a class="btn" href="vhid?next=depy">Підтвердити, хто я →</a></div>`;
+}
+
+// департамент → { roles: [{role, names, lead}], members: [names] } для каденції i (порядок ролей — як в аркуші)
+function pick(i) {
+  const by = {};
+  ROWS.forEach((r) => {
+    const d = by[r.dept] || (by[r.dept] = { roles: [], members: [] }), names = r.c[i] || [];
+    if (r.role === MEMBER) { d.members.push(...names); return; }
+    const was = d.roles.find((x) => x.role === r.role);
+    if (was) was.names.push(...names.filter((n) => was.names.indexOf(n) < 0));
+    else d.roles.push({ role: r.role, names: names.slice(), lead: LEADS.indexOf(r.role) > -1 });
+  });
+  return by;
+}
+
+function render() {
+  const c = CAD[CUR], by = pick(CUR);
+  const tabs = `<div class="sk-tabs" role="tablist">${CAD.map((x, i) => `
+    <button type="button" role="tab" class="sk-tab${i === CUR ? " on" : ""}" data-cad="${i}" aria-selected="${i === CUR}">
+      <b>${x.n}</b><span>${x.when}</span>${i === LIVE ? `<em>зараз</em>` : ""}</button>`).join("")}</div>`;
+  if (!filled(CUR)) {
+    out.innerHTML = tabs + `<div class="card sk-empty"><h3>${c.t}: склад ще не заповнили</h3>
+      <p>${CUR > LIVE ? "Ця каденція ще попереду — " + c.vote + "." : "Адміністратор ще не вніс склад цієї каденції."}</p></div>`;
+    return;
+  }
+  const names = Object.keys(DEPTS).concat(Object.keys(by)).filter((k, i, a) => a.indexOf(k) === i);
+  let people = new Set(), roles = 0, taken = 0, mine = [];
+  const cards = names.map((d) => {
+    const info = DEPTS[d] || ["🧩", "", "", {}], g = by[d] || { roles: [], members: [] };
+    const desc = info[3] || {};
+    // ролі з документів, яких немає в аркуші, теж показуємо — як вакантні
+    Object.keys(desc).forEach((r) => { if (!g.roles.some((x) => x.role === r)) g.roles.push({ role: r, names: [], lead: LEADS.indexOf(r) > -1 }); });
+    g.roles.sort((a, b) => (b.lead - a.lead));
+    const busy = g.roles.filter((x) => x.names.length).length;
+    roles += g.roles.length; taken += busy;
+    g.roles.forEach((x) => x.names.forEach((n) => { people.add(n); if (n === ME) mine.push(x.role + " · " + d); }));
+    g.members.forEach((n) => { people.add(n); if (n === ME) mine.push("активний склад · " + d); });
+    const crew = new Set(g.roles.flatMap((x) => x.names).concat(g.members)).size;
+    const roleRows = g.roles.map((x) => `
+      <div class="dp-role${x.lead ? " lead" : ""}${x.names.length ? "" : " vac"}">
+        <div class="dp-rt"><b>${esc(x.role)}</b>${desc[x.role] ? `<span>${esc(desc[x.role])}</span>` : ""}</div>
+        <div class="sk-names">${x.names.length ? x.names.map(chip).join("") : `<span class="dp-free">вакантно</span>`}</div>
+      </div>`).join("");
+    return `<article class="card dp-card" id="${info[1] || ""}">
+      <div class="sk-group-h"><span class="sk-ico">${info[0]}</span><h3>${esc(d)}</h3><span class="sk-count" title="Людей у департаменті">${crew} 👤</span></div>
+      ${info[2] ? `<p class="dp-about">${esc(info[2])}</p>` : ""}
+      ${MENTORS[d] ? `<p class="dp-mentor">Ментор: <b>${esc(MENTORS[d])}</b></p>` : ""}
+      <div class="dp-meter" title="Зайнято ролей"><i style="--p:${g.roles.length ? Math.round(busy / g.roles.length * 100) : 0}%"></i><span>Ролі: ${busy} з ${g.roles.length}</span></div>
+      <div class="dp-roles">${roleRows}</div>
+      <div class="sk-role">Активний склад${g.members.length ? " · " + g.members.length : ""}</div>
+      <div class="sk-names">${g.members.length ? g.members.map(chip).join("") : `<span class="sk-vac">поки нікого</span>`}</div>
+      ${info[1] ? `<a class="sk-link" href="departamenty#${info[1]}">Що робить департамент і його KPI →</a>` : ""}
+    </article>`;
+  }).join("");
+  const me = mine.length ? `<div class="card dp-me"><span class="tag">Ти в департаментах</span><p>${mine.map(esc).join("<br>")}</p></div>` : "";
+  out.innerHTML = tabs + `
+    <div class="dp-stats">
+      <div class="card"><b>${people.size}</b><span>людей у департаментах</span></div>
+      <div class="card"><b>${taken}<small> / ${roles}</small></b><span>ролей зайнято</span></div>
+      <div class="card"><b>${roles - taken}</b><span>вакантних ролей</span></div>
+    </div>${me}
+    <div class="dp-grid">${cards}</div>
+    <p class="sk-more"><a href="sklad">Зала Ради осередку й капітани →</a></p>`;
+}
+
+out.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cad]"); if (!b || +b.dataset.cad === CUR) return;
+  CUR = +b.dataset.cad; render();
+});
+
+function demo() {
+  ROWS = SV.demoDepts(); ME = ""; LIVE = 0; CUR = 0;
+  render();
+  if (!document.getElementById("demo-note")) out.insertAdjacentHTML("beforebegin", `<div id="demo-note" class="warn-box" style="margin-bottom:16px">🧪 Локальний перегляд: вигадані імена. На сайті тут будуть дані з листа «Департаменти», і лише для залогінених.</div>`);
+}
+
+async function load() {
+  if (SV.LOCAL && !UAL.token) return demo();
+  if (!UAL.token) return gate("Спершу підтверди, хто ти");
+  let r;
+  try { r = await (await fetch(UAL_API_URL + "?council=1&token=" + encodeURIComponent(UAL.token) + "&t=" + Date.now())).json(); }
+  catch (e) { out.innerHTML = `<div class="warn-box">⚠️ Не вдалося зв'язатися з сервером. Онови сторінку.</div>`; return; }
+  if (r.auth === false) { UAL.clearIdentity(); return gate("Спершу підтверди, хто ти"); }
+  if (SV.LOCAL && !(r.ok && Array.isArray(r.depts) && r.depts.length)) return demo();
+  if (!r.ok || !Array.isArray(r.depts)) { out.innerHTML = `<div class="card"><h3>🛠 Сторінка оновлюється</h3><p>Зайди трохи пізніше.</p></div>`; return; }
+  ROWS = r.depts; ME = r.name || ""; if (Array.isArray(r.leads)) LEADS = r.leads;
+  LIVE = [2, 1, 0].find((i) => filled(i)) ?? 0;
+  CUR = LIVE;
+  render();
+}
+load();
+</script>
+<script src="assets/site.js?v=20261195"></script>
+</body>
+</html>
