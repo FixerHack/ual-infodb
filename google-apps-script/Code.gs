@@ -1784,7 +1784,7 @@ function doPost(e) {
       const rec = people_().byCode[cleanToken_(d.token)];
       if (!rec) {
         logEvent_("Недійсне посилання", "", "", dev, type, "");
-        return json_({ ok: false, error: "Посилання недійсне або вже замінене новим. Обери себе зі списку нижче — адміністратор підтвердить." });
+        return json_({ ok: false, error: "Посилання недійсне або вже замінене новим. Впиши своє прізвище та ім'я нижче — адміністратор підтвердить, або попроси в нього нове посилання." });
       }
       if (!rec.ok) return json_({ ok: false, error: "Доступ для «" + rec.name + "» закрито. Звернись до адміністратора." });
       if (blockOf_(dev) === BLOCK_SITE) return json_({ ok: false, error: "З цього пристрою доступ заборонено." });
@@ -1838,6 +1838,7 @@ function doPost(e) {
       const today = new Date(); today.setHours(0, 0, 0, 0);
       if (!day) return json_({ ok: false, error: "Обери дату" });
       if (day < today) return json_({ ok: false, error: "Дата вже минула" });
+      if (dayKey_(day) === dayKey_(new Date())) return json_({ ok: false, error: "На сьогодні F4 уже не взяти — день почався. Заявку подають наперед, щонайпізніше напередодні." });
       if (day > f4LastDay_()) return json_({ ok: false, error: "F4 можна подати щонайпізніше на " + stamp_(f4LastDay_(), "dd.MM.yyyy") });
       const key = dayKey_(day), closed = f4Closed_().find((x) => x.from <= key && key <= x.to);
       if (closed) return json_({ ok: false, error: "На цей день F4 брати не можна" + (closed.why ? ": " + closed.why : "") + "." });

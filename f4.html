@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261186">
+  <link rel="stylesheet" href="assets/style.css?v=20261187">
 </head>
 <body>
 <main>
@@ -73,7 +73,9 @@ const nice = (s) => { const [y, m, d] = s.split("-").map(Number); return new Dat
 const STATUS = { "Дозволено": ["yes", "✅ Дозволено"], "Заборонено": ["no", "❌ Заборонено"], "На розгляді": ["wait", "⏳ На розгляді"], "Скасовано": ["cancel", "🚫 Скасовано"] };
 
 const today = new Date();
-$("date").min = iso(today);
+// На сьогодні F4 не взяти (день уже почався) — найраніше завтра; сервер перевіряє те саме
+const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+$("date").min = iso(tomorrow);
 // Подати F4 можна щонайпізніше на 1 липня (кінець навчального року); сервер перевіряє те саме
 const lastDay = () => { const y = today.getMonth() > 6 || (today.getMonth() === 6 && today.getDate() > 1) ? today.getFullYear() + 1 : today.getFullYear(); return `${y}-07-01`; };
 $("date").max = lastDay();
@@ -85,7 +87,7 @@ const span = (x) => (x.from === x.to ? short(x.from) : `${short(x.from)} – ${s
 // Вибране значення — у прихованому #date ("yyyy-MM-dd"), решта форми працює з ним.
 const MONTHS_UA = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
 const WD_UA = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
-const dp = { y: today.getFullYear(), m: today.getMonth() };
+const dp = { y: tomorrow.getFullYear(), m: tomorrow.getMonth() };
 const ymOf = (y, m) => `${y}-${pad(m + 1)}`;
 const mineOn = (k) => MINE.find((r) => r.date === k && r.status !== "Заборонено" && r.status !== "Скасовано");
 const inRange = (k) => k >= $("date").min && (!$("date").max || k <= $("date").max);
@@ -98,7 +100,7 @@ function dpRender(focusKey) {
     const k = `${ym}-${pad(d)}`, c = inRange(k) && closedOn(k), my = mineOn(k), out = !inRange(k), wd = (lead + d - 1) % 7;
     if (!out && !first) first = k;
     const cls = ["dp-day", wd >= 5 && "we", k === tk && "today", k === sel && "sel", c && "closed", my && "mine " + (my.status === "Дозволено" ? "yes" : "wait")].filter(Boolean).join(" ");
-    const tip = c ? `Не можна: ${c.why || "заборонений день"}` : my ? `У тебе вже є заявка (${my.status.toLowerCase()})` : k === tk ? "Сьогодні" : "";
+    const tip = c ? `Не можна: ${c.why || "заборонений день"}` : my ? `У тебе вже є заявка (${my.status.toLowerCase()})` : k === tk ? "Сьогодні — на сьогодні F4 уже не взяти" : "";
     cells += `<button type="button" class="${cls}" data-k="${k}" tabindex="-1"${out ? " disabled" : ""}${tip ? ` title="${esc(tip)}"` : ""}
       aria-label="${esc(nice(k) + (tip ? ". " + tip : ""))}" aria-pressed="${k === sel}">${d}</button>`;
   }
