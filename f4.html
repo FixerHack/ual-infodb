@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261184">
+  <link rel="stylesheet" href="assets/style.css?v=20261186">
 </head>
 <body>
 <main>
@@ -26,8 +26,9 @@
       <div class="card f4-form" id="gate"><div class="skeleton"></div></div>
       <form class="card f4-form" id="form" novalidate hidden>
         <div class="f4-who" id="who"></div>
-        <label class="f4-label" for="date">День</label>
-        <input class="field" type="date" id="date" required>
+        <span class="f4-label" id="date-label">День</span>
+        <input type="hidden" id="date">
+        <div class="dp" id="dp" aria-labelledby="date-label"></div>
         <div class="f4-day" id="day"></div>
         <div class="warn-box" id="closed-warn" hidden></div>
         <div class="detail-note f4-closed" id="closed" hidden></div>
@@ -77,16 +78,80 @@ $("date").min = iso(today);
 const lastDay = () => { const y = today.getMonth() > 6 || (today.getMonth() === 6 && today.getDate() > 1) ? today.getFullYear() + 1 : today.getFullYear(); return `${y}-07-01`; };
 $("date").max = lastDay();
 // Заборонені дні (аркуш «Заборонені дні» в таблиці F4): важливі події, коли F4 брати не можна
-let CLOSED = [];
+let CLOSED = [], MINE = [];
 const closedOn = (key) => CLOSED.find((x) => x.from <= key && key <= x.to);
 const span = (x) => (x.from === x.to ? short(x.from) : `${short(x.from)} – ${short(x.to)}`);
-function checkDate() {
+// Календар вибору дня (замість стандартного): заборонені дні, твої заявки, сьогодні.
+// Вибране значення — у прихованому #date ("yyyy-MM-dd"), решта форми працює з ним.
+const MONTHS_UA = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
+const WD_UA = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
+const dp = { y: today.getFullYear(), m: today.getMonth() };
+const ymOf = (y, m) => `${y}-${pad(m + 1)}`;
+const mineOn = (k) => MINE.find((r) => r.date === k && r.status !== "Заборонено" && r.status !== "Скасовано");
+const inRange = (k) => k >= $("date").min && (!$("date").max || k <= $("date").max);
+function dpRender(focusKey) {
+  const box = $("dp"), sel = $("date").value, tk = iso(today), min = $("date").min, max = $("date").max;
+  const lead = (new Date(dp.y, dp.m, 1).getDay() + 6) % 7, days = new Date(dp.y, dp.m + 1, 0).getDate(), ym = ymOf(dp.y, dp.m);
+  let cells = "", first = "";
+  for (let i = 0; i < lead; i++) cells += `<span class="dp-pad"></span>`;
+  for (let d = 1; d <= days; d++) {
+    const k = `${ym}-${pad(d)}`, c = inRange(k) && closedOn(k), my = mineOn(k), out = !inRange(k), wd = (lead + d - 1) % 7;
+    if (!out && !first) first = k;
+    const cls = ["dp-day", wd >= 5 && "we", k === tk && "today", k === sel && "sel", c && "closed", my && "mine " + (my.status === "Дозволено" ? "yes" : "wait")].filter(Boolean).join(" ");
+    const tip = c ? `Не можна: ${c.why || "заборонений день"}` : my ? `У тебе вже є заявка (${my.status.toLowerCase()})` : k === tk ? "Сьогодні" : "";
+    cells += `<button type="button" class="${cls}" data-k="${k}" tabindex="-1"${out ? " disabled" : ""}${tip ? ` title="${esc(tip)}"` : ""}
+      aria-label="${esc(nice(k) + (tip ? ". " + tip : ""))}" aria-pressed="${k === sel}">${d}</button>`;
+  }
+  box.innerHTML = `<div class="dp-head">
+      <button type="button" class="dp-nav" data-nav="-1" aria-label="Попередній місяць"${ym > min.slice(0, 7) ? "" : " disabled"}>‹</button>
+      <b aria-live="polite">${MONTHS_UA[dp.m]} ${dp.y}</b>
+      <button type="button" class="dp-nav" data-nav="1" aria-label="Наступний місяць"${!max || ym < max.slice(0, 7) ? "" : " disabled"}>›</button>
+    </div>
+    <div class="dp-wd" aria-hidden="true">${WD_UA.map((w, i) => `<span${i >= 5 ? ' class="we"' : ""}>${w}</span>`).join("")}</div>
+    <div class="dp-grid">${cells}</div>
+    <div class="dp-legend"><span><i class="lg-today"></i>сьогодні</span>${CLOSED.length ? `<span><i class="lg-closed"></i>F4 не можна</span>` : ""}${MINE.some((r) => mineOn(r.date)) ? `<span><i class="lg-mine"></i>твоя заявка</span>` : ""}</div>`;
+  // з клавіатури: Tab потрапляє на один день (вибраний, сьогодні або перший доступний), далі — стрілки
+  const tab = box.querySelector(`[data-k="${focusKey}"]:not(:disabled)`) || box.querySelector(".dp-day.sel:not(:disabled)") || box.querySelector(".dp-day.today:not(:disabled)") || box.querySelector(`[data-k="${first}"]`);
+  if (tab) { tab.tabIndex = 0; if (focusKey) tab.focus(); }
+}
+function dpShow(k, focus) {                           // перейти до місяця дня k
+  const [y, m] = k.split("-").map(Number);
+  dp.y = y; dp.m = m - 1; dpRender(focus ? k : undefined);
+}
+$("dp").addEventListener("click", (e) => {
+  const nav = e.target.closest("[data-nav]");
+  if (nav) { const t = new Date(dp.y, dp.m + Number(nav.dataset.nav), 1); dp.y = t.getFullYear(); dp.m = t.getMonth(); return dpRender(); }
+  const b = e.target.closest(".dp-day");
+  if (!b || b.disabled) return;
+  const c = closedOn(b.dataset.k);
+  if (c) {                                            // заборонений день не обираємо — лише пояснюємо чому
+    const w = $("closed-warn"); w.hidden = false;
+    w.textContent = `🚫 ${short(b.dataset.k)} F4 брати не можна${c.why ? ": " + c.why : ""}. Обери інший день.`;
+    b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake");
+    return;
+  }
+  $("date").value = b.dataset.k;
+  checkDate(b.dataset.k);
+});
+$("dp").addEventListener("keydown", (e) => {
+  const b = e.target.closest(".dp-day");
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+  if (!b || !step) return;
+  e.preventDefault();
+  const [y, m, d] = b.dataset.k.split("-").map(Number), t = new Date(y, m - 1, d + step), k = iso(t);
+  if (!inRange(k)) return;
+  if (t.getMonth() !== dp.m || t.getFullYear() !== dp.y) dpShow(k, true);
+  else { b.tabIndex = -1; const n = $("dp").querySelector(`[data-k="${k}"]`); n.tabIndex = 0; n.focus(); }
+});
+
+function checkDate(focusKey) {
   const v = $("date").value, c = v && closedOn(v), late = v && v > $("date").max;
   $("day").textContent = v ? nice(v) : "";
   const w = $("closed-warn");
   w.hidden = !(c || late);
   w.textContent = c ? `🚫 На цей день F4 брати не можна${c.why ? ": " + c.why : ""}.` : late ? `F4 можна подати щонайпізніше на ${short($("date").max)}.` : "";
   $("send").disabled = !!$("ban") || !!c || !!late;
+  dpRender(typeof focusKey === "string" ? focusKey : undefined);
 }
 function setClosed(list, last) {
   CLOSED = Array.isArray(list) ? list : [];
@@ -95,7 +160,7 @@ function setClosed(list, last) {
   $("closed").innerHTML = CLOSED.length ? `🚫 <b>Дні без F4:</b> ${CLOSED.map((x) => `${esc(span(x))}${x.why ? ` (${esc(x.why)})` : ""}`).join(" · ")}` : "";
   checkDate();
 }
-$("date").addEventListener("input", checkDate);
+
 $("reason").addEventListener("input", () => { $("count").textContent = $("reason").value.length; });
 // Причина: зі списку (аркуш «Причини» у таблиці F4) або «Інше» з власним текстом
 const OTHER = "Інше";
@@ -126,6 +191,8 @@ function needLogin(test) {
 const devView = () => showGate(`<h2>🛠 F4 у розробці</h2><p>Скоро тут можна буде подати заявку на вільний день і стежити за її статусом. Поки що розділ тестують ментори.</p>`, true);
 
 function renderMine(list) {
+  MINE = Array.isArray(list) ? list : [];
+  if (!$("form").hidden) dpRender();
   $("mine").innerHTML = list && list.length
     ? list.map((r) => {
         const [cls, label] = STATUS[r.status] || STATUS["На розгляді"];
@@ -307,7 +374,7 @@ async function load() {
 
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!$("date").value) return $("date").focus();
+  if (!$("date").value) { toast("Обери день у календарі", "err"); return ($("dp").querySelector('.dp-day[tabindex="0"]') || $("dp")).focus(); }
   checkDate();
   if ($("send").disabled) return toast($("closed-warn").textContent || "На цей день подати не можна", "err");
   if (!$("rtype").value) { toast("Обери причину", "err"); return $("rtype").focus(); }
@@ -321,7 +388,7 @@ $("form").addEventListener("submit", async (e) => {
   if (r.mine) renderMine(r.mine);
   if (r.ban) showBan(r.ban);
   if (!r.ok) return toast(r.error, "err");
-  $("form").reset(); $("count").textContent = "0"; syncOther(); checkDate();
+  $("form").reset(); $("date").value = ""; $("count").textContent = "0"; syncOther(); checkDate();
   toast("Заявку подано! Чекай на рішення.", "ok");
 });
 
