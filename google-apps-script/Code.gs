@@ -66,6 +66,8 @@ const PROOF_MIME = /^(image|video|audio)\/|^application\/(pdf|msword|vnd\.openxm
 // Бан F4: 3 відхилені заявки, подані за один день — 3 дні без права подавати
 const F4_BAN_AFTER = 3, F4_BAN_DAYS = 3, SHEET_F4_BANS = "Бани F4";
 const F4_OTHER = "Інше";
+// «Заборонені дні» (приватна таблиця F4): важливі події, на які F4 брати не можна. Студенти бачать дати й причину.
+const SHEET_F4_CLOSED = "Заборонені дні";
 // Початковий список причин (далі його веде адміністрація в аркуші «Причини»)
 const F4_REASONS = [
   "Проєктна діяльність",
@@ -204,6 +206,9 @@ function setup() {
   }
   if (!String(ac.getRange(1, 9).getValue()).trim()) ac.getRange(1, 9).setValue("Сесія").setFontWeight("bold");
   ac.hideColumns(9);
+  if (!String(ac.getRange(1, A_CHECK).getValue()).trim()) ac.getRange(1, A_CHECK).setValue("Перевірка").setFontWeight("bold");
+  ac.setColumnWidth(A_CHECK, 420);
+  ac.getRange(2, A_CHECK, 999, 1).setWrap(true);
 
   // Налаштування
   let se = site.getSheetByName(SHEET_SETTINGS);
@@ -252,6 +257,18 @@ function setup() {
   if (!ppl0.byName[TEST_ACCOUNT]) {
     ppl0.sheet.getRange(lastPersonRow_(ppl0.sheet) + 1, 1, 1, P_OLD).setValues([[TEST_ACCOUNT, ROLE_STUDENT, true, false, "", "", "", "", "", false, newToken_(), ""]]);
     dropCache_(["people"]);
+  }
+
+  // Одноразово: хто вже входив (має пристрій), тому старий код першої версії не потрібен — стираємо
+  if (!PROPS.getProperty("oldCodes20261205")) {
+    const pp = siteSheet_(SHEET_PEOPLE), last = pp ? lastPersonRow_(pp) : 1, has = {};
+    devices_().rows.forEach((x) => { has[x.name] = true; });
+    if (last >= 2) {
+      const v = pp.getRange(2, P_NAME, last - 1, P_OLD).getValues();
+      v.forEach((r, i) => { if (has[String(r[0]).trim()] && String(r[P_OLD - 1]).trim()) pp.getRange(i + 2, P_OLD).setValue(""); });
+      dropCache_(["people"]);
+    }
+    PROPS.setProperty("oldCodes20261205", "1");
   }
 
   const links = site.getSheetByName(SHEET_LINKS);   // посилання тепер прямо в «Людях»
@@ -435,6 +452,7 @@ function setupF4_() {
     rs.getRange(1, 3).setValue("Кожна причина — окремий рядок у колонці A. На сайті до списку автоматично додається «Інше» з полем для власного тексту.");
   }
   if (rs.getLastRow() < 2 || !f4Reasons_().length) rs.getRange(2, 1, F4_REASONS.length, 1).setValues(F4_REASONS.map((x) => [x]));
+  f4ClosedSheet_();
   rebuildF4_();
   writeBans_();
   syncProofAccess_();
@@ -483,6 +501,19 @@ function journalNames_() {
 const newToken_ = () => Utilities.getUuid().replace(/-/g, "").slice(0, 16);
 const cleanToken_ = (t) => String(t || "").replace(/[^a-z0-9]/gi, "").slice(0, 32);
 const cleanDev_ = (d) => String(d || "").replace(/[^a-z0-9]/gi, "").slice(0, 24);
+// Текст від користувача → у клітинку. Рядок, що починається з = + - @, Таблиці сприйняли б як формулу
+// (=HYPERLINK, =IMAGE, =IMPORTXML… могли б тягнути дані з аркушів). Апостроф робить його звичайним текстом
+// і в клітинці не видно; getValues() повертає текст без апострофа — тож safe_ і при кожному повторному записі.
+const safe_ = (v) => { const s = String(v == null ? "" : v); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
+// Обмеження частоти: true — ліміт вичерпано (max разів за sec секунд для цього ключа)
+function throttle_(key, max, sec) {
+  try {
+    const c = cache_(), k = ("t:" + key).slice(0, 240), n = Number(c.get(k)) || 0;
+    if (n >= max) return true;
+    c.put(k, String(n + 1), sec);
+  } catch (e) {}
+  return false;
+}
 const typeOf_ = (d) => (d.type === PHONE || d.type === LAPTOP ? d.type : /iPhone|iPad|Android/.test(String(d.ua)) ? PHONE : LAPTOP);
 
 function settings_() {
@@ -561,7 +592,7 @@ function addDevice_(person, dev, type, ua, why, devs) {
   if (same) return same.session;
   const session = newToken_(), now = new Date();
   const sh = devs.sheet;
-  sh.appendRow([person.name, type, ua, now, now, false, dev, session]);
+  sh.appendRow([person.name, safe_(type), safe_(ua), now, now, false, safe_(dev), session]);
   sh.getRange(sh.getLastRow(), D_LOGOUT).insertCheckboxes();
   dropCache_(["devices"]);
   logEvent_("Новий пристрій", "", person.name, dev, type, why);
@@ -583,9 +614,18 @@ function whoBySession_(token, dev, type, ua) {
   const devs = devices_(), ppl = people_();
   const d = devs.bySession[token];
   if (!d) {
+    // Старий код (перша версія входу) спрацьовує один раз: переносимо на код пристрою в межах ліміту
+    // і стираємо зі «Старого коду». Далі людина входить лише за особистим посиланням.
     const legacy = ppl.byOld[token];
-    if (!legacy) return null;
+    if (!legacy || !legacy.ok) return null;
+    const same = dev && devs.rows.find((x) => x.name === legacy.name && x.dev === dev);
+    if (!same && activeCount_(devs, legacy.name) >= legacy.limit) {
+      logEvent_("Ліміт пристроїв", "", legacy.name, dev, type, "старий код: спроба додати пристрій понад ліміт " + legacy.limit);
+      return null;
+    }
     const fresh = addDevice_(legacy, dev || "", type || LAPTOP, ua || "", "перенесено зі старого входу", devs);
+    ppl.sheet.getRange(legacy.row, P_OLD).setValue("");
+    dropCache_(["people"]);
     return { name: legacy.name, role: legacy.role, ok: legacy.ok, rec: legacy, newToken: fresh };
   }
   const rec = ppl.byName[d.name];
@@ -595,7 +635,10 @@ function whoBySession_(token, dev, type, ua) {
     if (String(sh.getRange(d.row, D_SESSION).getValue()).trim() === token) sh.getRange(d.row, D_SEEN).setValue(new Date());
     dropCache_(["devices"]);
   }
-  return { name: rec.name, role: rec.role, ok: rec.ok, rec, device: d };
+  // Блокування пристрою діє на сервері: за кодом пристрою, з якого ця сесія входила (його не підміниш,
+  // очистивши браузер), і за тим, що надіслав браузер зараз. «Увесь сайт» — жодних даних; «Лише книжки» — без бібліотеки.
+  const block = blockOf_(d.dev) || blockOf_(cleanDev_(dev));
+  return { name: rec.name, role: rec.role, ok: rec.ok && block !== BLOCK_SITE, rec, device: d, block };
 }
 
 // Коди посилань, ролі, галочки, посилання й кількість пристроїв — для всіх людей
@@ -610,8 +653,9 @@ function ensurePeople_() {
     if (!name) { r[P_LINK - 1] = ""; return; }
     if (!String(r[P_ROLE - 1]).trim()) r[P_ROLE - 1] = ROLE_STUDENT;
     if (!String(r[P_CODE - 1]).trim()) { r[P_CODE - 1] = newToken_(); r[P_ACCESS - 1] = true; }   // нова людина
-    if (r[P_RELINK - 1] === true) {                        // «Нове посилання»: старе перестає працювати
+    if (r[P_RELINK - 1] === true) {                        // «Нове посилання»: старе (і старий код першої версії) перестає працювати
       r[P_CODE - 1] = newToken_();
+      r[P_OLD - 1] = "";
       logEvent_("Нове посилання", "", name, "", "", "адміністратор перевипустив посилання");
     }
     r[P_RELINK - 1] = false;
@@ -620,7 +664,7 @@ function ensurePeople_() {
     r[P_LINK - 1] = SITE_URL + "vhid?k=" + r[P_CODE - 1];
   });
   pp.getRange(2, P_ROLE, n, 3).setValues(rows.map((r) => [r[P_ROLE - 1], r[P_ACCESS - 1], r[P_BLOCKED - 1]]));
-  pp.getRange(2, P_LINK, n, 3).setValues(rows.map((r) => [r[P_LINK - 1], r[P_RELINK - 1], r[P_CODE - 1]]));
+  pp.getRange(2, P_LINK, n, 4).setValues(rows.map((r) => [r[P_LINK - 1], r[P_RELINK - 1], r[P_CODE - 1], r[P_OLD - 1]]));
   dropCache_(["people"]);
   countDevices_();
 }
@@ -657,6 +701,22 @@ function blockOf_(dev) {
 // ============================================================================
 // Запити доступу (вхід без посилання)
 // ============================================================================
+const A_CHECK = 10;                                // «Перевірка» — підказка адміністратору
+// Що адмін має знати про запит: чи вже входила ця людина й з якого пристрою
+function accessCheck_(known, name) {
+  if (!known) return "Людини немає в «Людях» — після підтвердження її буде додано студентом";
+  const mine = devices_().rows.filter((x) => x.name === known.name);
+  const pend = accessRows_().rows.filter((r) => String(r[2]).trim() === name && !String(r[7]).trim()).length;
+  const parts = [];
+  if (mine.length) {
+    const last = mine.map((x) => (x.seen instanceof Date ? x.seen.getTime() : 0)).reduce((a, b) => Math.max(a, b), 0);
+    parts.push("⚠️ У цієї людини вже " + mine.length + " пристр. (" + mine.map((x) => x.type).join(", ") + ")" +
+      (last ? ", востаннє на сайті " + stamp_(new Date(last), "dd.MM HH:mm") : "") + ". Перепитай особисто, чи це справді вона.");
+  } else parts.push("Ще жодного входу. Перепитай особисто, чи це справді вона.");
+  if (pend) parts.push("⚠️ Ще " + pend + " відкр. запит(и) на це ім'я з інших пристроїв.");
+  return parts.join(" ");
+}
+
 function accessRows_() {
   const ac = siteSheet_(SHEET_ACCESS);
   if (!ac || ac.getLastRow() < 2) return { sheet: ac, rows: [] };
@@ -732,6 +792,46 @@ function f4Reasons_() {
   if (!sh || sh.getLastRow() < 2) return [];
   return sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim())
     .filter((v, i, a) => v && v !== F4_OTHER && a.indexOf(v) === i).slice(0, 50);
+}
+
+// Останній день, на який можна подати F4: 1 липня поточного навчального року
+function f4LastDay_() {
+  const t = new Date(), y = t.getMonth() > 6 || (t.getMonth() === 6 && t.getDate() > 1) ? t.getFullYear() + 1 : t.getFullYear();
+  return new Date(y, 6, 1, 12);
+}
+// Аркуш «Заборонені дні»: З · По (необов'язково) · Чому. Створюється сам, якщо його ще немає.
+function f4ClosedSheet_() {
+  const ss = f4_();
+  if (!ss) return null;
+  let sh = ss.getSheetByName(SHEET_F4_CLOSED);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_F4_CLOSED);
+    bold_(sh, ["З", "По (необов'язково)", "Чому (бачать студенти)"]);
+    sh.setFrozenRows(1);
+    sh.getRange("A2:B").setNumberFormat("dd.MM.yyyy (ddd)")
+      .setDataValidation(SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(false).setHelpText("Обери дату").build());
+    sh.setColumnWidth(1, 160);
+    sh.setColumnWidth(2, 170);
+    sh.setColumnWidth(3, 420);
+    sh.getRange(1, 5).setValue("Один день — заповни лише «З». Кілька днів поспіль — «З» і «По». На ці дні подати F4 на сайті не можна; " +
+      "студенти бачать дати й причину. Уже подані заявки на ці дні не змінюються — вирішуй їх як завжди.").setWrap(true);
+    sh.setColumnWidth(5, 420);
+  }
+  return sh;
+}
+// Актуальні (сьогодні й далі) заборонені проміжки: [{ from, to, why }], дати — "yyyy-MM-dd"
+function f4Closed_() {
+  const sh = f4ClosedSheet_();
+  if (!sh || sh.getLastRow() < 2) return [];
+  const today = dayKey_(new Date());
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues()
+    .filter((r) => r[0] instanceof Date)
+    .map((r) => {
+      const from = dayKey_(r[0]), to = r[1] instanceof Date && dayKey_(r[1]) > from ? dayKey_(r[1]) : from;
+      return { from, to, why: String(r[2] || "").trim().slice(0, 200) };
+    })
+    .filter((x) => x.to >= today)
+    .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
 }
 
 // Перший вільний рядок «Запитів» (якщо рядки почистили вручну — пишемо в них, а не в кінець)
@@ -866,8 +966,10 @@ function cleanupProofs_() {
   logEvent_("F4: старі файли видалено", "", "", "", "", Object.keys(gone).length + " файл(ів), старших за " + PROOF_KEEP_DAYS + " днів");
 }
 // Клітинка «Підтвердження»: рядки «📎 назва», кожен — посилання на файл
-function linkLines_(cell) {
-  const rich = cell.getRichTextValue(), text = rich ? rich.getText() : String(cell.getValue() || "");
+const fileIdOf_ = (url) => (String(url || "").match(/[-\w]{25,}/) || [])[0] || "";
+function linkLines_(cell) { return richLines_(cell.getRichTextValue(), cell.getValue()); }
+function richLines_(rich, plain) {
+  const text = rich ? rich.getText() : String(plain || "");
   if (!text) return [];
   const urlAt = [];                                   // для кожного символу — його посилання
   if (rich) { let pos = 0; rich.getRuns().forEach((run) => { const t = run.getText(), u = run.getLinkUrl(); for (let i = 0; i < t.length; i++) urlAt[pos + i] = u; pos += t.length; }); }
@@ -1069,10 +1171,17 @@ function onF4Daily() {
 }
 
 function myF4_(name) {
-  return f4Rows_().filter((r) => r.name === name).sort((a, b) => b.date - a.date).slice(0, 30)
+  const mine = f4Rows_().filter((r) => r.name === name).sort((a, b) => b.date - a.date).slice(0, 30);
+  // ID файлів-підтверджень (з посилань у клітинці) — щоб прибирати файл саме за ним
+  const ids = {}, q = mine.some((r) => r.proof.length) && f4_().getSheetByName(SHEET_F4);
+  if (q) {
+    const rich = q.getRange(2, F_PROOF, q.getLastRow() - 1, 1).getRichTextValues();
+    mine.forEach((r) => { const rt = rich[r.row - 2] && rich[r.row - 2][0]; ids[r.row] = richLines_(rt, "").filter((x) => x.label.trim().indexOf("🗑") !== 0).map((x) => fileIdOf_(x.url)); });
+  }
+  return mine
     .map((r) => ({ id: r.id, date: dayKey_(r.date), status: r.status, reason: r.reason, comment: r.comment,
                    report: r.report, reportAt: r.reportAt instanceof Date ? r.reportAt.toISOString() : "",
-                   reportState: reportState_(r), deadline: r.status === F4_YES ? nextDayKey_(r.date) : "", proof: r.proof,
+                   reportState: reportState_(r), deadline: r.status === F4_YES ? nextDayKey_(r.date) : "", proof: r.proof, proofIds: ids[r.row] || [],
                    cancelUntil: cancelUntil_(r) ? cancelUntil_(r).toISOString() : "" }));
 }
 
@@ -1307,8 +1416,8 @@ function presence_(name, page, dev, bye) {
     let today = prev && dayKey_(prev) === dayKey_(now) ? Number(cur[O_TODAY - 1]) || 0 : 0;
     if (prev && gap <= ONLINE_GAP_MS && !(bye && cur[O_BYE - 1] === true)) today += Math.min(gap, ONLINE_STEP_MS) / 60000;
     sh.getRange(row, 1, 1, O_BYE).setValues([[
-      name, onlineMark_(now, bye === true, now.getTime()),
-      page || (cur ? cur[O_PAGE - 1] : ""), dev || (cur ? cur[O_DEV - 1] : ""),
+      safe_(name), onlineMark_(now, bye === true, now.getTime()),
+      safe_(page || (cur ? cur[O_PAGE - 1] : "")), safe_(dev || (cur ? cur[O_DEV - 1] : "")),
       start, now, Math.round((now - start) / 60000), Math.round(today * 10) / 10, bye === true,
     ]]);
     // і заодно оновлюємо «Зараз» в усіх (хто давно без пульсу — ⚪)
@@ -1323,7 +1432,7 @@ function presence_(name, page, dev, bye) {
 function logEvent_(event, page, name, dev, type, details) {
   const ev = siteSheet_(SHEET_EVENTS);
   if (!ev) return;
-  ev.appendRow([new Date(), event, String(page || "").slice(0, 200), name || "", dev || "", type || "", String(details || "").slice(0, 300)]);
+  ev.appendRow([new Date(), event, safe_(String(page || "").slice(0, 200)), safe_(name || ""), safe_(dev || ""), safe_(type || ""), safe_(String(details || "").slice(0, 300))]);
   const extra = ev.getLastRow() - 1 - MAX_EVENTS;
   if (extra > 50) ev.deleteRows(2, extra);
 }
@@ -1370,7 +1479,7 @@ function writeStatus_(loans) {
   books.sort((a, b) => a.title.localeCompare(b.title, "uk"));
   const rows = books.map((b) => {
     const l = loans[b.id];
-    return [b.title, b.author, l ? "На руках" : "Вільна", l ? l.name : "", l && l.date ? new Date(l.date) : ""];
+    return [safe_(b.title), safe_(b.author), l ? "На руках" : "Вільна", l ? safe_(l.name) : "", l && l.date ? new Date(l.date) : ""];
   });
   sh.getRange(1, 1, 1, 5).setValues([["Книжка", "Автор", "Статус", "У кого", "З якого числа"]]);
   const last = sh.getLastRow();
@@ -1522,6 +1631,7 @@ function doGet(e) {
     res.maint = maint_();                           // { "Розділ": "текст" } — що зараз на тех роботах                  // для гостей — лише «Усім (і гостям)»; нижче замінимо, якщо людина впізнана
     if (cleanToken_(p.token)) {
       const who = whoBySession_(p.token, dev, p.type, p.ua);
+      if (who && who.block === BLOCK_SITE) { res.block = "site"; res.who = "blocked"; return json_(res); }   // вхід не скидаємо — після розблокування все запрацює
       Object.assign(res, whoJson_(who));
       if (who && who.newToken) res.newToken = who.newToken;
       if (who && who.ok) res.notices = noticesFor_(who.name);
@@ -1529,7 +1639,7 @@ function doGet(e) {
     }
     return json_(res);
   }
-  if (p.students) return json_({ ok: true, students: people_().choose });   // список «Хто ти?» — єдине місце, де імена видно без входу (без менторів, керівника й тих, хто пішов)
+  if (p.students) return json_({ ok: true, students: [] });   // список імен без входу більше не віддаємо: на «Хто ти?» ім'я вписують руками
   if (p.req) {                                       // статус запиту доступу
     const id = String(p.req).replace(/[^a-z0-9]/gi, "").slice(0, 40);
     const row = accessRows_().rows.find((r) => String(r[0]) === id);
@@ -1559,7 +1669,7 @@ function doGet(e) {
     if (!who || !who.ok) return json_({ ok: false, auth: false, test, error: "Спершу підтверди, хто ти" });
     const allowed = f4Allowed_(who.role, test);
     return json_({ ok: true, test, allowed, name: who.name, role: who.role, mine: allowed ? myF4_(who.name) : [], reasons: allowed ? f4Reasons_() : [],
-                   ban: f4BanInfo_(who.name) });
+                   ban: f4BanInfo_(who.name), closed: allowed ? f4Closed_() : [], last: dayKey_(f4LastDay_()) });
   }
   // Імена (хто взяв книжку, список людей) — лише тим, хто ввійшов; гостям — тільки «вільна / на руках»
   const viewer = cleanToken_(p.token) ? whoBySession_(p.token) : null, member = !!(viewer && viewer.ok);
@@ -1577,19 +1687,20 @@ function doPost(e) {
 
   // Перегляд сторінки — просто записуємо в логи
   if (d.action === "view") {
+    // проти спаму: та сама сторінка з того самого пристрою — раз на 10 хв, з пристрою — до 60 за годину, усього — до 400 за 10 хв
+    const pg = String(d.page || "").slice(0, 80);
+    if (!dev || throttle_("v:" + dev + ":" + pg, 1, 600) || throttle_("vd:" + dev, 60, 3600) || throttle_("vg", 400, 600)) return json_({ ok: true });
     const who = whoBySession_(d.token, dev, type, ua);
     logEvent_(blockOf_(dev) === BLOCK_SITE ? "Перегляд (заблоковано)" : "Перегляд", d.page, who ? who.name : "", dev, type, String(d.title || "") + (ua ? " · " + ua : ""));
     return json_({ ok: true });
   }
 
-  // Підтвердження до звіту F4: один файл за запит (base64), лише власник заявки й лише поки відкрито вікно звіту
+  // Підтвердження до звіту F4: один файл за запит (base64), лише власник заявки й лише поки відкрито вікно звіту.
+  // Перевірка кількості, створення файлу й запис у клітинку — під одним блокуванням, щоб паралельні
+  // завантаження не перевищили ліміт PROOF_MAX_FILES.
   if (d.action === "f4file") {
     const who = whoBySession_(d.token, dev, type, ua);
     if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
-    const r = f4Rows_().find((x) => x.id === String(d.id || "") && x.name === who.name);
-    if (!r) return json_({ ok: false, error: "Заявку не знайдено" });
-    if (reportState_(r) !== "open") return json_({ ok: false, error: "Файли додають лише разом зі звітом — у день F4 або наступного дня до 23:59" });
-    if (r.proof.length >= PROOF_MAX_FILES) return json_({ ok: false, error: "Можна додати не більше " + PROOF_MAX_FILES + " файлів" });
     const mime = String(d.mime || "").slice(0, 120);
     if (!PROOF_MIME.test(mime)) return json_({ ok: false, error: "Такий тип файлу не підходить — фото, відео, аудіо, PDF чи документ" });
     let bytes;
@@ -1597,35 +1708,42 @@ function doPost(e) {
     if (!bytes.length) return json_({ ok: false, error: "Порожній файл" });
     if (bytes.length > PROOF_MAX_BYTES) return json_({ ok: false, error: "Файл більший за 10 МБ — завантаж його на Диск чи YouTube і встав посилання в текст звіту" });
     const orig = String(d.name || "файл").replace(/[\\/:*?"<>|\n\r]+/g, " ").trim().slice(0, 80) || "файл";
-    const file = proofFolder_().createFile(Utilities.newBlob(bytes, mime, orig)).setName(stamp_(r.date, "yyyy-MM-dd") + " · " + who.name + " · " + orig);
     const lock = LockService.getScriptLock();
-    lock.waitLock(10000);
+    if (!lock.tryLock(15000)) return json_({ ok: false, error: "Сервер зайнятий — спробуй ще раз за хвилинку" });
+    let r;
     try {
-      const cell = f4_().getSheetByName(SHEET_F4).getRange(r.row, F_PROOF);
-      addLinkLine_(cell, "📎 " + orig, file.getUrl());
+      r = f4Rows_().find((x) => x.id === String(d.id || "") && x.name === who.name);
+      if (!r) return json_({ ok: false, error: "Заявку не знайдено" });
+      if (reportState_(r) !== "open") return json_({ ok: false, error: "Файли додають лише разом зі звітом — у день F4 або наступного дня до 23:59" });
+      if (r.proof.length >= PROOF_MAX_FILES) return json_({ ok: false, error: "Можна додати не більше " + PROOF_MAX_FILES + " файлів", mine: myF4_(who.name) });
+      const file = proofFolder_().createFile(Utilities.newBlob(bytes, mime, orig)).setName(stamp_(r.date, "yyyy-MM-dd") + " · " + who.name + " · " + orig);
+      addLinkLine_(f4_().getSheetByName(SHEET_F4).getRange(r.row, F_PROOF), "📎 " + orig, file.getUrl());
     } finally { lock.releaseLock(); }
     syncProofAccess_();
     logEvent_("F4: файл", stamp_(r.date, "dd.MM.yyyy"), who.name, dev, type, orig + " · " + Math.round(bytes.length / 1024) + " КБ");
     return json_({ ok: true, mine: myF4_(who.name) });
   }
 
-  // Прибрати файл зі звіту (поки відкрито вікно звіту): рядок зникає з клітинки, файл — у кошик Диска
+  // Прибрати файл зі звіту (поки відкрито вікно звіту): рядок зникає з клітинки, файл — у кошик Диска.
+  // Файл шукаємо за його ID на Диску (а не за номером у списку), щоб з двох вкладок не прибрати не той.
   if (d.action === "f4fileDel") {
     const who = whoBySession_(d.token, dev, type, ua);
     if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
-    const r = f4Rows_().find((x) => x.id === String(d.id || "") && x.name === who.name);
-    if (!r) return json_({ ok: false, error: "Заявку не знайдено" });
-    if (reportState_(r) !== "open") return json_({ ok: false, error: "Змінювати файли можна лише до 23:59 наступного дня після F4" });
     const lock = LockService.getScriptLock();
-    lock.waitLock(10000);
-    let gone = null;
+    if (!lock.tryLock(15000)) return json_({ ok: false, error: "Сервер зайнятий — спробуй ще раз за хвилинку" });
+    let gone = null, r;
     try {
-      const cell = f4_().getSheetByName(SHEET_F4).getRange(r.row, F_PROOF), items = linkLines_(cell), i = Number(d.index);
-      if (!(i >= 0 && i < items.length)) return json_({ ok: false, error: "Файл не знайдено", mine: myF4_(who.name) });
+      r = f4Rows_().find((x) => x.id === String(d.id || "") && x.name === who.name);
+      if (!r) return json_({ ok: false, error: "Заявку не знайдено" });
+      if (reportState_(r) !== "open") return json_({ ok: false, error: "Змінювати файли можна лише до 23:59 наступного дня після F4" });
+      const cell = f4_().getSheetByName(SHEET_F4).getRange(r.row, F_PROOF), items = linkLines_(cell);
+      const fileId = String(d.fileId || "").replace(/[^-\w]/g, "");
+      const i = fileId ? items.findIndex((x) => fileIdOf_(x.url) === fileId) : Number(d.index);
+      if (!(i >= 0 && i < items.length)) return json_({ ok: false, error: "Файл не знайдено — можливо, його вже прибрали", mine: myF4_(who.name) });
       gone = items.splice(i, 1)[0];
       writeLinkLines_(cell, items);
     } finally { lock.releaseLock(); }
-    const fid = (String(gone.url).match(/[-\w]{25,}/) || [])[0];
+    const fid = fileIdOf_(gone.url);
     if (fid) { try { DriveApp.getFileById(fid).setTrashed(true); } catch (e) {} }
     logEvent_("F4: файл прибрано", stamp_(r.date, "dd.MM.yyyy"), who.name, dev, type, gone.label);
     return json_({ ok: true, mine: myF4_(who.name) });
@@ -1643,6 +1761,19 @@ function doPost(e) {
     const who = whoBySession_(d.token, dev, type, ua);
     if (who && who.ok) presence_(who.name, "", "", true);
     return json_({ ok: true });
+  }
+
+  // Усе, крім входу й запиту доступу, — лише для впізнаних. Чужі запити відсіюємо ще до блокування,
+  // щоб спам не тримав чергу (LockService) і не заважав справжнім людям.
+  const isOpen = d.action === "claim" || d.action === "access";
+  const pre = isOpen ? null : whoBySession_(d.token, dev, type, ua);
+  if (!isOpen && (!pre || !pre.ok)) {
+    if (throttle_("anon", 300, 600)) return json_({ ok: false, error: "Забагато запитів — спробуй трохи пізніше" });
+    const libAct = ["f4", "f4cancel", "f4report"].indexOf(d.action) < 0;
+    return json_(libAct ? { ok: false, auth: false, error: "Спершу підтверди, хто ти", loans: loans_() } : { ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+  }
+  if (isOpen && (throttle_("o:" + (dev || "none"), 10, 600) || throttle_("og", 60, 600))) {
+    return json_({ ok: false, error: "Забагато спроб — зачекай кілька хвилин і спробуй ще раз" });
   }
 
   const lock = LockService.getScriptLock();
@@ -1682,14 +1813,18 @@ function doPost(e) {
       const { sheet, rows } = accessRows_();
       const open = rows.find((r) => String(r[4]) === dev && String(r[2]).trim() === name && !String(r[7]).trim());
       if (open) return json_({ ok: true, req: String(open[0]) });
+      if (throttle_("a:" + (dev || "none"), 3, 3600) || throttle_("ag", 30, 3600)) return json_({ ok: false, error: "Забагато запитів доступу — спробуй пізніше або попроси в адміністратора особисте посилання" });
+      const check = accessCheck_(known, name);
+      if (!String(sheet.getRange(1, A_CHECK).getValue()).trim()) sheet.getRange(1, A_CHECK).setValue("Перевірка").setFontWeight("bold");
       const id = newToken_();
-      sheet.appendRow([id, new Date(), name, isNew ? "так" : "", dev, type, ACC_WAIT, "", ""]);
+      sheet.appendRow([id, new Date(), safe_(name), isNew ? "так" : "", dev, type, ACC_WAIT, "", "", check]);
+      if (check.indexOf("⚠️") === 0) sheet.getRange(sheet.getLastRow(), A_CHECK).setBackground("#fce8b2");
       logEvent_("Запит доступу", "", name, dev, type, isNew ? "людини немає у списку" : "");
       return json_({ ok: true, req: id });
     }
 
-    // Усе нижче — лише для впізнаних людей
-    const who = whoBySession_(d.token, dev, type, ua);
+    // Усе нижче — лише для впізнаних людей (перевірено вище, до блокування)
+    const who = pre;
 
     // F4: заявка на вільний день (робочий режим — усі; тестовий — ментори й адміни)
     if (d.action === "f4") {
@@ -1703,6 +1838,9 @@ function doPost(e) {
       const today = new Date(); today.setHours(0, 0, 0, 0);
       if (!day) return json_({ ok: false, error: "Обери дату" });
       if (day < today) return json_({ ok: false, error: "Дата вже минула" });
+      if (day > f4LastDay_()) return json_({ ok: false, error: "F4 можна подати щонайпізніше на " + stamp_(f4LastDay_(), "dd.MM.yyyy") });
+      const key = dayKey_(day), closed = f4Closed_().find((x) => x.from <= key && key <= x.to);
+      if (closed) return json_({ ok: false, error: "На цей день F4 брати не можна" + (closed.why ? ": " + closed.why : "") + "." });
       const list = f4Reasons_(), kind = String(d.reasonType || F4_OTHER).trim(), text = String(d.reason || "").trim().slice(0, 600);
       let reason;
       if (kind !== F4_OTHER && list.indexOf(kind) >= 0) reason = kind + (text ? " — " + text : "");
@@ -1714,7 +1852,7 @@ function doPost(e) {
         return json_({ ok: false, error: "На цей день у тебе вже є заявка", mine: myF4_(who.name) });
       }
       const q = f4_().getSheetByName(SHEET_F4), at = f4FreeRow_(q);
-      q.getRange(at, 1, 1, F_REPORT_AT).setValues([[newToken_(), new Date(), who.name, day, reason, F4_WAIT, test || who.name === TEST_ACCOUNT ? "ТЕСТ" : "", "", "", ""]]);
+      q.getRange(at, 1, 1, F_REPORT_AT).setValues([[newToken_(), new Date(), who.name, day, safe_(reason), F4_WAIT, test || who.name === TEST_ACCOUNT ? "ТЕСТ" : "", "", "", ""]]);
       q.getRange(at, F_PROOF).setValue("");          // у почищеному рядку могли лишитися старі файли
       logEvent_("F4: заявка", stamp_(day, "dd.MM.yyyy"), who.name, dev, type, "");
       rebuildF4_();
@@ -1748,12 +1886,12 @@ function doPost(e) {
       if (st !== "open") return json_({ ok: false, error: r.status === F4_YES ? "Час на звіт минув (до 23:59 наступного дня)" : "Звіт пишуть лише за дозволений день", mine: myF4_(who.name) });
       const text = String(d.report || "").trim().slice(0, 3000);
       if (text.length < 10) return json_({ ok: false, error: "Напиши звіт трохи докладніше" });
-      f4_().getSheetByName(SHEET_F4).getRange(r.row, F_REPORT, 1, 2).setValues([[text, new Date()]]);
+      f4_().getSheetByName(SHEET_F4).getRange(r.row, F_REPORT, 1, 2).setValues([[safe_(text), new Date()]]);
       logEvent_(r.report ? "F4: звіт оновлено" : "F4: звіт", stamp_(r.date, "dd.MM.yyyy"), who.name, dev, type, "");
       return json_({ ok: true, mine: myF4_(who.name) });
     }
 
-    if (d.books) saveCatalog_(d.books);
+    if (d.books) saveCatalog_(d.books);              // сюди доходять лише впізнані люди
     const log = lib_().getSheetByName(SHEET_LOG);
     const loans = loans_(true);                      // для запису — завжди свіжий стан, не з кешу
 
@@ -1764,10 +1902,11 @@ function doPost(e) {
 
     // Бібліотека: студенти, ментори й адміни
     const id = String(d.bookId || "").trim();
-    const title = String(d.title || "").slice(0, 200);
+    const book = catalog_().find((b) => b.id === id);
+    const title = book ? book.title : String(d.title || "").slice(0, 200);
     if (!id || !log) return json_({ ok: false, error: "Не вказано книжку", loans });
     if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти", loans });
-    if (blockOf_(dev)) {
+    if (blockOf_(dev) || who.block) {
       logEvent_("Відмова", title, who.name, dev, type, "пристрій у списку блокування");
       return json_({ ok: false, error: "З цього пристрою брати книжки заборонено. Звернись до адміністратора.", loans });
     }
@@ -1776,9 +1915,10 @@ function doPost(e) {
     if (d.action === "take") {
       let name = who.name;
       if (who.role === ROLE_ADMIN && d.name && people_().byName[String(d.name).trim()]) name = String(d.name).trim();
+      if (!book) return json_({ ok: false, error: "Такої книжки немає в каталозі. Онови сторінку й спробуй ще раз.", loans });
       if (loans[id]) return json_({ ok: false, error: "Книжку вже взяли: " + loans[id].name, loans });
       const now = new Date(), note = name !== who.name ? "записав(ла) " + who.name : "";
-      log.appendRow([now, id, title, name, TAKEN, dev, ua, note]);
+      log.appendRow([now, safe_(id), safe_(title), safe_(name), TAKEN, dev, safe_(ua), safe_(note)]);
       logEvent_("Взяття", title, name, dev, type, note);
       loans[id] = { name, date: now.toISOString() };
       dropCache_(["loans"]);
@@ -1790,7 +1930,7 @@ function doPost(e) {
     if (d.action === "return") {
       if (!loans[id]) return json_({ ok: false, error: "Цю книжку ніхто не брав", loans });
       const holder = loans[id].name, note = holder !== who.name ? "повернув(ла) " + who.name : "";
-      log.appendRow([new Date(), id, title, holder, RETURNED, dev, ua, note]);
+      log.appendRow([new Date(), safe_(id), safe_(title), safe_(holder), RETURNED, dev, safe_(ua), safe_(note)]);
       logEvent_("Повернення", title, holder, dev, type, note);
       delete loans[id];
       dropCache_(["loans"]);

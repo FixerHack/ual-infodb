@@ -87,31 +87,32 @@ function pending(id, name) {
   poll();
 }
 
-// 4. Форма: обрати себе зі списку (з таблиці «Люди») або вписати ім'я
-async function form(error) {
+// 4. Форма: вписати своє прізвище та ім'я (списку імен без входу сайт не показує)
+function form(error) {
   box.innerHTML = `${error ? `<div class="warn-box">⚠️ ${esc(error)}</div>` : ""}
-    <h2>Обери себе зі списку</h2>
-    <p>Адміністратор отримає запит і підтвердить, що це справді ти.</p>
-    <select id="who" class="field"><option value="">Завантажуємо список…</option></select>
-    <label class="id-new"><input type="checkbox" id="isnew"> Мене немає в списку</label>
-    <input id="newname" class="field" type="text" placeholder="Прізвище та ім'я" maxlength="80" autocomplete="name" hidden>
-    <button class="btn" type="button" id="send">Надіслати запит</button>`;
-  const who = document.getElementById("who"), isnew = document.getElementById("isnew"), nn = document.getElementById("newname");
-  const showNew = (on) => { isnew.checked = on; nn.hidden = !on; who.disabled = on; if (on) nn.focus(); };
-  isnew.addEventListener("change", () => showNew(isnew.checked));
-  const r = await apiGet("students=1");
-  const list = (r.ok && Array.isArray(r.students) ? r.students : []).slice().sort((a, b) => a.localeCompare(b, "uk"));
-  if (list.length) who.innerHTML = `<option value="">— Обери себе —</option>` + list.map((s) => `<option>${esc(s)}</option>`).join("");
-  else { who.innerHTML = `<option value="">Список недоступний</option>`; showNew(true); }
-  document.getElementById("send").addEventListener("click", async (e) => {
-    const name = isnew.checked ? nn.value.replace(/\s+/g, " ").trim() : who.value;
-    if (name.length < 3) return (isnew.checked ? nn : who).focus();
+    <h2>Як тебе звати?</h2>
+    <p>Впиши прізвище та ім'я — так, як тебе записано в Академії. Адміністратор отримає запит і підтвердить, що це справді ти.</p>
+    <input id="newname" class="field" type="text" placeholder="Прізвище та ім'я" maxlength="80" autocomplete="name">
+    <button class="btn" type="button" id="send">Надіслати запит</button>
+    <p class="detail-note">Швидше — попросити в адміністратора особисте посилання.</p>`;
+  const nn = document.getElementById("newname"), send = document.getElementById("send");
+  nn.focus();
+  nn.addEventListener("keydown", (e) => { if (e.key === "Enter") send.click(); });
+  send.addEventListener("click", async (e) => {
+    const name = nn.value.replace(/\s+/g, " ").trim();
+    if (name.split(" ").length < 2 || name.length < 5) { nn.focus(); return toastless("Вкажи прізвище та ім'я"); }
+    if (!/^[\p{L}\s'’ʼ.\-]+$/u.test(name)) { nn.focus(); return toastless("Ім'я може містити лише літери, пробіли, апостроф і дефіс"); }
     e.target.disabled = true; e.target.textContent = "Надсилаємо…";
     const res = await api({ action: "access", name });
     if (!res.ok) return form(res.error);
     set(REQ_KEY, JSON.stringify({ id: res.req, name }));
     pending(res.req, name);
   });
+  function toastless(msg) {
+    let w = box.querySelector(".warn-box");
+    if (!w) { w = document.createElement("div"); w.className = "warn-box"; box.prepend(w); }
+    w.textContent = "⚠️ " + msg;
+  }
 }
 
 const k = (params.get("k") || "").replace(/[^a-z0-9]/gi, "");

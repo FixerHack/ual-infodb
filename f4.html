@@ -29,6 +29,8 @@
         <label class="f4-label" for="date">День</label>
         <input class="field" type="date" id="date" required>
         <div class="f4-day" id="day"></div>
+        <div class="warn-box" id="closed-warn" hidden></div>
+        <div class="detail-note f4-closed" id="closed" hidden></div>
         <label class="f4-label" for="rtype">Причина</label>
         <select class="field" id="rtype"></select>
         <div id="other">
@@ -71,7 +73,29 @@ const STATUS = { "Дозволено": ["yes", "✅ Дозволено"], "За�
 
 const today = new Date();
 $("date").min = iso(today);
-$("date").addEventListener("input", () => { $("day").textContent = $("date").value ? nice($("date").value) : ""; });
+// Подати F4 можна щонайпізніше на 1 липня (кінець навчального року); сервер перевіряє те саме
+const lastDay = () => { const y = today.getMonth() > 6 || (today.getMonth() === 6 && today.getDate() > 1) ? today.getFullYear() + 1 : today.getFullYear(); return `${y}-07-01`; };
+$("date").max = lastDay();
+// Заборонені дні (аркуш «Заборонені дні» в таблиці F4): важливі події, коли F4 брати не можна
+let CLOSED = [];
+const closedOn = (key) => CLOSED.find((x) => x.from <= key && key <= x.to);
+const span = (x) => (x.from === x.to ? short(x.from) : `${short(x.from)} – ${short(x.to)}`);
+function checkDate() {
+  const v = $("date").value, c = v && closedOn(v), late = v && v > $("date").max;
+  $("day").textContent = v ? nice(v) : "";
+  const w = $("closed-warn");
+  w.hidden = !(c || late);
+  w.textContent = c ? `🚫 На цей день F4 брати не можна${c.why ? ": " + c.why : ""}.` : late ? `F4 можна подати щонайпізніше на ${short($("date").max)}.` : "";
+  $("send").disabled = !!$("ban") || !!c || !!late;
+}
+function setClosed(list, last) {
+  CLOSED = Array.isArray(list) ? list : [];
+  if (last) $("date").max = last;
+  $("closed").hidden = !CLOSED.length;
+  $("closed").innerHTML = CLOSED.length ? `🚫 <b>Дні без F4:</b> ${CLOSED.map((x) => `${esc(span(x))}${x.why ? ` (${esc(x.why)})` : ""}`).join(" · ")}` : "";
+  checkDate();
+}
+$("date").addEventListener("input", checkDate);
 $("reason").addEventListener("input", () => { $("count").textContent = $("reason").value.length; });
 // Причина: зі списку (аркуш «Причини» у таблиці F4) або «Інше» з власним текстом
 const OTHER = "Інше";
@@ -156,7 +180,7 @@ function reportForm(r, dl, edit) {
 }
 // Уже завантажені файли; поки вікно звіту відкрите — з ✕ (файл зникне зі звіту й піде в кошик Диска)
 const proofList = (r) => (r.proof || []).length ? `<div class="f4-proofs">${r.proof.map((x, i) => `<span class="f4-file done">${esc(x)}${
-  r.reportState === "open" ? `<button type="button" class="f4-file-x" data-rmproof="${i}" data-id="${esc(r.id)}" aria-label="Прибрати файл">✕</button>` : ""}</span>`).join("")}</div>` : "";
+  r.reportState === "open" ? `<button type="button" class="f4-file-x" data-rmproof="${i}" data-file="${esc((r.proofIds || [])[i] || "")}" data-id="${esc(r.id)}" aria-label="Прибрати файл">✕</button>` : ""}</span>`).join("")}</div>` : "";
 const pending = new WeakMap();                        // форма → вибрані, ще не надіслані файли
 const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " МБ" : Math.max(1, Math.round(n / 1024)) + " КБ");
 function renderPending(form) {
@@ -191,7 +215,7 @@ $("mine").addEventListener("click", async (e) => {
   if (rm) {
     if (!confirm("Прибрати цей файл зі звіту?")) return;
     rm.disabled = true;
-    const r = await post({ action: "f4fileDel", id: rm.dataset.id, index: Number(rm.dataset.rmproof) });
+    const r = await post({ action: "f4fileDel", id: rm.dataset.id, fileId: rm.dataset.file || "", index: Number(rm.dataset.rmproof) });
     if (r.auth === false) { UAL.clearIdentity(); return needLogin(r.test !== false); }
     if (r.mine) renderMine(r.mine);
     toast(r.ok ? "Файл прибрано" : r.error, r.ok ? "ok" : "err");
@@ -257,6 +281,7 @@ function openForm(r) {
   setReasons(r.reasons);
   renderMine(r.mine);
   showBan(r.ban);
+  setClosed(r.closed, r.last);
 }
 
 // Бан F4: 3 відхилені заявки за день або рішення менторів — тимчасово не можна подавати
@@ -283,18 +308,20 @@ async function load() {
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!$("date").value) return $("date").focus();
+  checkDate();
+  if ($("send").disabled) return toast($("closed-warn").textContent || "На цей день подати не можна", "err");
   if (!$("rtype").value) { toast("Обери причину", "err"); return $("rtype").focus(); }
   if (isOther() && $("reason").value.trim().length < 5) { toast("Напиши причину трохи докладніше", "err"); return $("reason").focus(); }
   const btn = $("send");
   btn.disabled = true; btn.textContent = "Надсилаємо…";
   const r = await post({ action: "f4", date: $("date").value, reasonType: $("rtype").value, reason: isOther() ? $("reason").value.trim() : "" });
-  btn.disabled = !!$("ban"); btn.textContent = "Подати заявку";
+  btn.textContent = "Подати заявку"; checkDate();
   if (r.auth === false) { UAL.clearIdentity(); return needLogin(r.test !== false); }
   if (r.allowed === false) { toast(r.error, "err"); return devView(); }
   if (r.mine) renderMine(r.mine);
   if (r.ban) showBan(r.ban);
   if (!r.ok) return toast(r.error, "err");
-  $("form").reset(); $("day").textContent = ""; $("count").textContent = "0"; syncOther();
+  $("form").reset(); $("count").textContent = "0"; syncOther(); checkDate();
   toast("Заявку подано! Чекай на рішення.", "ok");
 });
 
