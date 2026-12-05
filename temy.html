@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261187">
+  <link rel="stylesheet" href="assets/style.css?v=20261194">
 </head>
 <body>
 <main>
@@ -53,6 +53,11 @@ const THEMES = [
   {
     id: "derzhavotvorennia", icon: "🏛️", name: "Державотворення",
     event: "Форум державотворення «Софія Київська»", eventLink: "timeline#грудень",
+    extra: `<a class="map-promo" href="derzhava/">
+      <span class="map-promo-ico" aria-hidden="true">🗺️</span>
+      <span class="map-promo-text"><span class="map-promo-label">Інтерактивна карта влади</span><b>Як працює держава</b><span>Рада, уряд, суди, Президент, місцева влада й Львів — на одній карті, по якій можна літати. Автор — ментор <b>Дмитро Чернявський</b>.</span></span>
+      <span class="map-promo-go">Відкрити →</span>
+    </a>`,
     know: [
       "Історія створення різних держав; важливість існування державності",
       "Як функціонує держава, яка роль держави для суспільства",
@@ -205,9 +210,10 @@ document.getElementById("themes").innerHTML = THEMES.map((t, i) => `
       <div class="card"><span class="tag">Знання</span><h3>Студенти мають дізнатись та зрозуміти</h3>${li(t.know)}</div>
       <div class="card soft"><span class="tag">Практика</span><h3>Як реалізуємо в програмі</h3>${li(t.how)}</div>
     </div>
+    ${t.extra || ""}
   </section>`).join("");
 </script>
 <script src="assets/core.js?v=20261185"></script>
-<script src="assets/site.js?v=20261179"></script>
+<script src="assets/site.js?v=20261194"></script>
 </body>
 </html>

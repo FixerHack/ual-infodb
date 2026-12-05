@@ -26,11 +26,12 @@ const SECTIONS = [
   },
   {
     title: "Навчання", icon: "🎓", accent: "#8b86d9",
-    desc: "Стратегічні теми, кейс-метод і книжки до прочитання",
+    desc: "Стратегічні теми, кейс-метод, книжки й інтерактивна карта влади",
     pages: [
       { href: "temy", title: "Стратегічні теми" },
       { href: "keysy", title: "Кейси" },
       { href: "knyzhky", title: "Книжки до прочитання" },
+      { href: "derzhava/", title: "Як працює держава" },
     ],
   },
   {
@@ -46,6 +47,7 @@ const SECTIONS = [
     desc: "Рада осередку, капітани, департаменти, студадмін і правила",
     pages: [
       { href: "samovryaduvannya", title: "Огляд" },
+      { href: "sklad", title: "Склад і зала РО" },
       { href: "model", title: "Освітня модель" },
       { href: "rada", title: "Рада осередку" },
       { href: "kapitany", title: "Капітани" },

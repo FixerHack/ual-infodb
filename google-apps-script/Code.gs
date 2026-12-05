@@ -32,6 +32,7 @@ const SHEET_F4_PUB = "Заявки";
 const SHEET_F4_REASONS = "Причини";
 const SHEET_F4_CAL = "Календар";
 const SHEET_ONLINE = "Онлайн";
+const SHEET_COUNCIL = "Самоврядування";   // склад самоврядування по каденціях — лише для тих, хто ввійшов
 const SHEET_BDAYS = "Дні народження";   // ПІБ · День · Місяць — сайт віддає лише тим, хто ввійшов
 // Тех роботи: «Весь сайт» або окремі розділи (назви — як у меню сайту, assets/site.js → SECTIONS)
 const SHEET_MAINT = "Тех роботи", MAINT_ALL = "Весь сайт";
@@ -137,7 +138,7 @@ const siteSheet_ = (name) => site_().getSheetByName(name);
 // Кеш читань (CacheService): сайт питає сервер на кожній сторінці, а читати таблиці щоразу — повільно.
 // Будь-яка зміна таблиць скриптом або вручну (тригери onSiteEdit/onSiteChange/onLibEdit) кеш скидає;
 // про всяк випадок записи живуть щонайбільше CACHE_TTL секунд.
-const CACHE_TTL = 300, SITE_KEYS = ["settings", "blocks", "people", "devices", "notices", "maint", "bdays"], LIB_KEYS = ["loans"];
+const CACHE_TTL = 300, SITE_KEYS = ["settings", "blocks", "people", "devices", "notices", "maint", "bdays", "council"], LIB_KEYS = ["loans"];
 const cache_ = () => CacheService.getScriptCache();
 function cached_(key, fn) {
   try { const hit = cache_().get(key); if (hit) return JSON.parse(hit); } catch (e) {}
@@ -276,6 +277,7 @@ function setup() {
 
   setupOnline_(site);
   setupBdays_(site);
+  setupCouncil_(site);
   setupNotices_(site);
   setupMaint_(site);
   setupF4_();
@@ -1212,6 +1214,55 @@ function bdays_() {
 }
 
 // ============================================================================
+// Самоврядування (аркуш «Самоврядування» в таблиці сайту): хто в Раді осередку, капітани,
+// голови й склад департаментів, склад менторських купок — окремо для кожної з трьох каденцій.
+// Роль · Купка / департамент · Каденція I · Каденція II · Каденція III.
+// Кілька людей в одній клітинці — через кому або з нового рядка. Сайт віддає це лише тим, хто ввійшов.
+// ============================================================================
+const C_ROLES = ["Голова РО", "Студадмін", "Капітан", "Голова департаменту", "Склад департаменту", "Склад купки"];
+const C_DEPTS = ["Освіти", "Комунікацій", "Фізичного розвитку та безпеки", "Суспільний", "Експедицій і традицій", "Партнерств", "Комфорту і затишку"];
+function setupCouncil_(site) {
+  let sh = site.getSheetByName(SHEET_COUNCIL);
+  if (sh) return sh;
+  sh = site.insertSheet(SHEET_COUNCIL);
+  bold_(sh, ["Роль", "Купка / департамент", "Каденція I · вересень–листопад", "Каденція II · листопад–лютий", "Каденція III · лютий–червень"]);
+  // Купок три. Назву купки вписуєш лише в рядку «Капітан» — у «Складі купки» вона підтягується формулою.
+  const kup = ["Купка 1", "Купка 2", "Купка 3"];
+  const capRow = 4;  // 1 — заголовок, 2 — Голова РО, 3 — Студадмін, далі капітани
+  const rows = [["Голова РО", ""], ["Студадмін", "цього тижня"]]
+    .concat(kup.map((k) => ["Капітан", k]))
+    .concat(C_DEPTS.map((d) => ["Голова департаменту", d]))
+    .concat(C_DEPTS.map((d) => ["Склад департаменту", d]))
+    .concat(kup.map((k, i) => ["Склад купки", "=B" + (capRow + i)]));
+  sh.getRange(2, 1, rows.length, 2).setValues(rows);
+  sh.setFrozenRows(1); sh.setFrozenColumns(2);
+  sh.setColumnWidth(1, 190); sh.setColumnWidth(2, 240); sh.setColumnWidths(3, 3, 300);
+  sh.getRange("A2:A").setDataValidation(listRule_(C_ROLES));
+  sh.getRange(2, 3, 300, 3).setWrap(true).setVerticalAlignment("top");
+  sh.getRange(1, 7).setValue("Як заповнювати: у колонках каденцій — прізвище та ім'я, як у «Людях». У «Складі» — кілька людей через кому або з нового рядка. "
+    + "Назви купок вписуй у рядках «Капітан» замість «Купка 1/2/3» — у «Складі купки» вони підтягнуться самі. Можна додавати рядки: роль обирається зі списку. "
+    + "Порожня клітинка — місце вакантне. Поточною на сайті вважається остання каденція, де вже щось заповнено.");
+  sh.getRange(1, 7).setWrap(true); sh.setColumnWidth(7, 420);
+  return sh;
+}
+function council_() {
+  return cached_("council", () => {
+    let sh = siteSheet_(SHEET_COUNCIL);
+    if (!sh) {
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(10000)) return [];
+      try { sh = siteSheet_(SHEET_COUNCIL) || setupCouncil_(site_()); } finally { lock.releaseLock(); }
+    }
+    if (sh.getLastRow() < 2) return [];
+    const clean = (v) => String(v == null ? "" : v).replace(/[ \t]+/g, " ").trim();
+    return sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues()
+      .map((r) => ({ role: clean(r[0]), where: clean(r[1]),
+                     c: [r[2], r[3], r[4]].map((x) => clean(x).split(/\s*[,;\n]\s*/).map((n) => n.trim()).filter(Boolean)) }))
+      .filter((x) => C_ROLES.indexOf(x.role) > -1);
+  });
+}
+
+// ============================================================================
 // Тех роботи (аркуш «Тех роботи» в таблиці сайту): галочка — розділ або весь сайт закрито
 // екраном «Технічні роботи». Адміни бачать сайт як завжди (зі смужкою-нагадуванням).
 // ============================================================================
@@ -1652,6 +1703,11 @@ function doGet(e) {
     const who = whoBySession_(p.token);
     if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
     return json_({ ok: true, people: bdays_() });
+  }
+  if (p.council) {                                   // «Склад самоврядування» і зала Ради осередку — лише для своїх
+    const who = whoBySession_(p.token);
+    if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+    return json_({ ok: true, name: who.name, rows: council_() });
   }
   if (p.members) {                                   // «Учасники УАЛ» — лише для своїх
     const who = whoBySession_(p.token);

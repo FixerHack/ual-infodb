@@ -1,0 +1,2137 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як працює держава</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#f6f6fb">
+<style>
+/* Стиль сайту УАЛ Львів: фіолетовий #6c6fe0, лайм #e4f04a, шрифти Unbounded та Inter (перевизначення — у кінці head) */
+:root{--blue:#6c6fe0;--white:#FFFFFF;--yellow:#e4f04a}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--blue)}
+body{font-family:"Inter",sans-serif;font-weight:400;font-variation-settings:"wght" 400,"wdth" 100;color:var(--white)}
+b,strong{font-weight:400}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-align:left}
+ul{list-style:none}
+
+#view{position:fixed;inset:0;overflow:hidden}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#routes{position:absolute;left:-12000px;top:-12000px;width:30000px;height:30000px;pointer-events:none}
+#routes line{stroke:var(--yellow);stroke-width:5}
+#routes circle{fill:var(--yellow)}
+
+.slide{position:absolute;width:1920px;height:1080px;overflow:hidden;text-align:left}
+.slide:not(.active){pointer-events:none}
+#world.free .slide{pointer-events:auto;cursor:pointer}
+.slide.sel{outline:36px solid var(--yellow);outline-offset:0;z-index:3}
+#bFit[hidden]{display:none}
+.slide.blue{background:var(--blue);color:var(--white);outline:4px solid var(--white);--hc:var(--white);--rc:var(--yellow);--dot:var(--yellow)}
+.slide.white{background:var(--white);color:var(--blue);outline:4px solid var(--yellow);--hc:var(--blue);--rc:var(--blue);--dot:var(--blue)}
+
+.rubric,h1,h2,h3,.cap{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;letter-spacing:0}
+.rubric{position:absolute;left:96px;top:60px;font-size:26px;line-height:1;color:var(--rc)}
+.title{position:absolute;left:96px;top:104px;right:96px;font-size:76px;line-height:.95;color:var(--hc)}
+.sub{position:absolute;left:96px;right:96px;font-size:30px;line-height:1.08}
+.area{position:absolute;left:96px;right:96px;top:290px;bottom:90px}
+.area.tall{top:240px}
+
+/* картки */
+.card{display:block;border-radius:22px;padding:20px 26px;background:var(--white);color:var(--blue);--dot:var(--blue)}
+.slide.white .card{background:var(--blue);color:var(--white);--dot:var(--yellow)}
+.card.y{background:var(--yellow)!important;color:var(--blue)!important;--dot:var(--blue)}
+.card.line{background:none!important;color:inherit!important;padding:0}
+button.card{width:100%}
+button.card:hover,button.card:focus-visible{background:var(--yellow)!important;color:var(--blue)!important;--dot:var(--blue);outline:none}
+.ct{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:32px;line-height:.98}
+.cs{font-size:26px;line-height:1.08;margin-top:8px}
+.go .ct::after{content:" →"}
+.lbl{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:24px;line-height:1;color:var(--rc);margin-bottom:14px}
+.card .lbl{color:inherit}
+p.t{font-size:28px;line-height:1.1}
+li{position:relative;padding-left:28px;font-size:32px;line-height:1.1;margin-bottom:16px}
+li::before{content:"";position:absolute;left:0;top:.42em;width:11px;height:11px;border-radius:50%;background:var(--dot)}
+.sm li{font-size:25px;margin-bottom:10px}
+.g{display:grid;gap:24px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.col>.lbl{margin-bottom:16px}
+.rule{height:3px;background:var(--dot);margin:0 0 18px}
+
+.big li{font-size:38px;margin-bottom:22px}
+.mid li{font-size:30px;margin-bottom:12px}
+.f46 li{font-size:46px;margin-bottom:26px}.f40 li{font-size:40px;margin-bottom:20px}.f36 li{font-size:36px;margin-bottom:16px}
+.loc .card{padding:18px 26px}.loc .ct{font-size:34px}.loc .cs{font-size:26px}
+.crt .card{padding:22px 20px}.crt .card .cs{font-size:28px!important}
+.xl .cs{font-size:31px}.xl .ct{font-size:38px}
+.tb.xl td{font-size:32px;padding:18px 18px 18px 0}.tb.xl th{font-size:24px}
+.tb.lg td{font-size:28px;padding:12px 14px 12px 0}.tb.lg th{font-size:23px}
+/* ХАБ */
+.vl{width:4px;height:22px;background:var(--yellow);margin:0 auto}
+.hubrow{display:grid;gap:22px}
+.hubrow.r3{grid-template-columns:repeat(3,1fr)}.hubrow.r4{grid-template-columns:repeat(4,1fr)}
+.hubrow .card{padding:12px 20px}
+.hubrow .ct{font-size:28px}
+.hl{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:20px;color:var(--yellow);margin-bottom:8px}
+
+.dv{display:flex;align-items:center;gap:16px;color:var(--yellow);font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:21px;line-height:1}
+.dv::before,.dv::after{content:"";flex:1;height:4px;background:var(--yellow)}
+/* потік кроків */
+.flow{display:flex;align-items:stretch;gap:0}
+.flow>.card{flex:1}
+.flow>.ln{width:44px;position:relative;flex:none}
+.flow>.ln::before{content:"";position:absolute;left:0;right:12px;top:50%;height:4px;background:var(--yellow);margin-top:-2px}
+.slide.white .flow>.ln::before{background:var(--blue)}
+.flow>.ln::after{content:"";position:absolute;right:0;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--yellow)}
+.slide.white .flow>.ln::after{background:var(--blue)}
+
+/* таблиці */
+.tb{width:100%;border-collapse:collapse}
+.tb td,.tb th{text-align:left;font-weight:400;padding:12px 18px 12px 0;border-bottom:3px solid var(--dot);vertical-align:top;font-size:26px;line-height:1.08}
+.tb th{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:22px;color:var(--rc)}
+.tb.sm td{font-size:23px;padding:8px 14px 8px 0}
+.tb button{color:inherit;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.tb button:hover{background:var(--yellow);color:var(--blue)}
+
+.agencies{columns:4;column-gap:34px;height:100%;column-fill:balance}
+.agencies .grp{margin-bottom:12px}
+.agencies .gh{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:26px;color:var(--yellow);margin:0 0 8px;break-after:avoid}
+.agencies div.i{font-size:21px;line-height:1.05;padding:5px 0;border-bottom:2px solid var(--white);break-inside:avoid}
+
+/* піраміда */
+.pyr{display:flex;flex-direction:column;align-items:center;gap:14px;height:100%}
+.pyr>div{border-radius:22px;background:var(--white);color:var(--blue);padding:14px 28px;display:flex;justify-content:space-between;align-items:center;gap:20px}
+.pyr .ct{font-size:32px}.pyr .cs{margin:0;font-size:25px}
+
+.term{border-bottom:3px dotted currentColor;cursor:help}
+.term:hover{background:var(--yellow);color:var(--blue)}
+#cloud{position:fixed;z-index:30;display:none;max-width:min(560px,44vw);background:var(--yellow);color:var(--blue);border-radius:28px;padding:20px 26px;font-size:clamp(17px,1.45vw,26px);line-height:1.15}
+#cloud .cl{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:1.15em;line-height:1;margin-bottom:8px}
+#cloud::after{content:"";position:absolute;left:var(--tx,40px);width:0;height:0;border:14px solid transparent}
+#cloud.up::after{bottom:-26px;border-top-color:var(--yellow)}
+#cloud.dn::after{top:-26px;border-bottom-color:var(--yellow)}
+.flip{cursor:pointer}
+.flip .bk{display:none}
+.flip.open .fr{display:none}
+.flip.open .bk{display:block}
+.flip.open{background:var(--yellow)!important;color:var(--blue)!important}
+.qgo{display:inline-block;background:var(--blue);color:#fff;border-radius:999px;padding:8px 22px;font-size:22px;cursor:pointer}
+.q{font-size:34px;line-height:1.08}
+#prog{pointer-events:none;font-family:"Unbounded",sans-serif;text-transform:uppercase;font-size:17px;line-height:1;padding:12px 18px;border-radius:999px;background:var(--blue);color:var(--white)}
+.dv{margin:10px 0 8px}
+.tag{position:absolute;display:none;font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:110px;line-height:1;color:var(--yellow);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:2250px;pointer-events:none}
+#world.ov .tag{display:block}
+#world.ov .slide{pointer-events:auto;cursor:pointer}
+#world.ov .slide *{pointer-events:none}
+#world.ov .slide.active{outline:40px solid var(--yellow)}
+#world.ov #routes line{stroke-width:18}
+#world.ov #routes circle{r:44px}
+.agi{cursor:pointer}
+.agi:hover{background:var(--yellow);color:var(--blue)}
+.ph{width:84px;height:84px;object-fit:cover;object-position:50% 12%;border-radius:18px;flex:none}
+.pitem{width:150px}
+.pitem img{width:128px;height:128px;object-fit:cover;object-position:50% 12%;border-radius:22px;display:block}
+.pitem .pc{font-size:19px;line-height:1.05;margin-top:6px;color:var(--hc)}
+.ph.l{width:128px;height:128px;border-radius:24px}
+.nm{margin:0 0 7px}.row{display:flex;gap:18px;align-items:center;flex:1;min-height:122px;padding:8px 14px!important;width:100%;text-align:left}.row .rt{min-width:0}.row .rp{display:flex;gap:8px;flex:none}.row .ph{width:108px;height:108px;border-radius:20px}.nm .r{display:block;font-family:"Unbounded",sans-serif;font-size:17px;letter-spacing:.06em;text-transform:uppercase;opacity:.65;margin-bottom:2px}.nm .n{display:block;font-family:"Unbounded",sans-serif;font-size:31px;line-height:1.02}
+.emb{width:108px;height:108px;border-radius:20px;background:#fff;border:3px solid var(--blue);display:flex;align-items:center;justify-content:center;box-sizing:border-box}.card.y .emb{background:#fff}.emb img{width:78px;height:78px;object-fit:contain}
+.row .nm{margin:0 0 3px;display:flex;align-items:baseline;gap:10px;flex-wrap:nowrap}.row .nm .r{margin:0;font-size:18px;white-space:nowrap;opacity:.75}.row .nm .n{font-size:28px;white-space:nowrap}
+.chip2{display:inline-block;background:#fff;color:var(--blue);border-radius:999px;padding:calc(5px*var(--k,1)) calc(18px*var(--k,1));font-size:calc(24px*var(--k,1));line-height:1.25;white-space:nowrap}
+#cs-grid.pool{display:flex;flex-wrap:wrap;gap:12px;align-content:flex-start;justify-content:center;padding:6px 20px}
+#cs-grid.pool .chip2{background:var(--blue);color:#fff;font-size:27px;padding:7px 22px}
+#cs-grid.gr{display:grid;gap:14px}
+.cg{background:var(--blue);color:#fff;border-radius:22px;padding:calc(16px*var(--k,1)) calc(20px*var(--k,1));min-width:0}
+.cg h3{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:calc(28px*var(--k,1));margin:0 0 8px}
+.cg h3 span{color:var(--yellow);margin-left:12px;font-size:.85em;text-transform:none}
+.cg .cb{display:flex;flex-wrap:wrap;gap:calc(8px*var(--k,1))}
+.cg .ts{margin-top:calc(12px*var(--k,1));font-size:calc(24px*var(--k,1));line-height:1.12}
+.cg .ts div{margin-top:calc(6px*var(--k,1))}
+.cg .ts b{font-family:"Unbounded",sans-serif;font-weight:500;color:var(--yellow)}
+.slide mark{background:var(--yellow);color:var(--blue);padding:0 .22em;border-radius:.2em}
+.tmb{position:relative;flex:none;border:0;border-radius:14px;width:48px;height:48px;background:var(--blue);cursor:pointer;padding:0;font-size:0}.tmb::before,.tmb.pl::after{content:'';position:absolute;left:50%;top:50%;width:22px;height:4px;margin:-2px 0 0 -11px;background:#fff;border-radius:2px}.tmb.pl::after{width:4px;height:22px;margin:-11px 0 0 -2px}
+#cs-time{font-family:"Unbounded",sans-serif;font-size:52px;line-height:1;min-width:150px;text-align:center;color:var(--blue);border-radius:14px;padding:4px 10px}
+#cs-tm.started .tmhide{display:none}#cs-time.end{background:var(--yellow);animation:tmb .7s steps(2) infinite}@keyframes tmb{50%{background:var(--blue);color:#fff}}
+#cs-min{width:84px;height:48px;flex:none;padding:0 6px;font-size:28px;text-align:center;border:3px solid var(--blue);background:#fff;border-radius:14px;-moz-appearance:textfield}#cs-min::-webkit-outer-spin-button,#cs-min::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.cbtn{border:0;border-radius:16px;padding:12px 24px;font-family:"Unbounded",sans-serif;font-size:26px;text-transform:uppercase;cursor:pointer;background:var(--blue);color:#fff}.cbtn.y{background:var(--yellow);color:var(--blue)}.cbtn[hidden]{display:none}
+.cabs{position:absolute;left:96px;right:96px;top:300px;bottom:130px;z-index:6;padding:26px 32px;display:flex;flex-direction:column;gap:14px}.cabs[hidden]{display:none}
+.cabs .cn{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:8px 26px;align-content:start}.cabs label{display:flex;align-items:center;gap:12px;font-size:24px;cursor:pointer}.cabs input{width:26px;height:26px;accent-color:#e4f04a}
+.cin{width:100%;box-sizing:border-box;border:0;border-radius:14px;padding:10px 14px;font:inherit;font-size:23px;color:var(--blue);background:#fff;outline:0}.cin::placeholder{color:#a9acf2}
+textarea.cin{resize:none;height:170px;line-height:1.15}
+.stp{display:flex;align-items:center;gap:12px}.stp button{position:relative;width:52px;height:52px;border-radius:15px;border:0;padding:0;background:var(--blue);cursor:pointer;font-size:0;flex:none}.stp button::before,.stp button.pl::after{content:'';position:absolute;left:50%;top:50%;width:22px;height:4px;margin:-2px 0 0 -11px;background:#fff;border-radius:2px}.stp button.pl::after{width:4px;height:22px;margin:-11px 0 0 -2px}.stp span{font-family:"Unbounded",sans-serif;font-size:44px;color:#fff;min-width:56px;text-align:center}
+.ph.l2{width:110px;height:110px;border-radius:20px}
+.ph.xl{width:440px;height:550px;border-radius:30px;object-position:50% 6%}
+.md2 li{font-size:26px;margin-bottom:12px}
+.rl li{margin-bottom:22px}
+.ph.m{width:78px;height:78px;border-radius:18px}
+/* ХУД */
+#hud{position:fixed;left:18px;bottom:16px;right:18px;display:flex;gap:10px;pointer-events:none;z-index:10}
+#hud button{pointer-events:auto;font-family:"Unbounded",sans-serif;text-transform:uppercase;font-size:17px;line-height:1;padding:12px 18px;border-radius:999px;background:var(--white);color:var(--blue)}
+#hud button:hover{background:var(--yellow)}
+#hud .sp{flex:1}
+#hint{position:fixed;left:50%;top:14px;transform:translateX(-50%);font-size:16px;color:var(--white);background:var(--blue);padding:8px 16px;border-radius:999px;z-index:10;pointer-events:none;transition:opacity .6s}
+
+
+/* ===== ПОЧАТКОВЕ НАВЧАННЯ (випливаючі підказки) ===== */
+#tour{position:fixed;inset:0;z-index:50000;display:none}
+#tour.on{display:block}
+#tour .tr{position:fixed;border-radius:22px;box-shadow:0 0 0 9999px rgba(23,24,44,.62);outline:4px solid var(--yellow);transition:all .35s ease;pointer-events:none}
+#tour .tb2{position:fixed;width:min(440px,calc(100vw - 32px));background:var(--yellow);color:var(--blue);border-radius:28px;padding:22px 26px 20px;transition:all .35s ease;font-size:22px;line-height:1.2;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+#tour .tt{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:26px;line-height:1;margin-bottom:10px}
+#tour .tn{display:flex;align-items:center;gap:10px;margin-top:16px}
+#tour .tn .dots{flex:1;font-size:15px;letter-spacing:.2em}
+#tour button{font-family:"Unbounded",sans-serif;text-transform:uppercase;font-size:16px;padding:12px 20px;border-radius:999px;background:var(--blue);color:#fff}
+#tour button.sk{background:none;color:var(--blue);text-decoration:underline;padding:12px 6px}
+#bHelp{font-size:17px}
+
+/* ===== МОБІЛЬНА ВЕРСІЯ: один слайд на екран, вертикальне прокручування ===== */
+html.mob,html.mob body{height:auto;min-height:100%;overflow-x:hidden;overflow-y:auto}
+.mob #view{position:static;overflow:visible}
+.mob #world{position:static;transform:none!important;width:100%}
+.mob #routes,.mob .tag,.mob .slide>svg,.mob #hint,.mob #bFs,.mob #bFit,.mob #bOv{display:none!important}
+.mob .slide{position:relative!important;left:auto!important;top:auto!important;width:var(--mw,780px);height:auto;min-height:var(--mh,1600px);zoom:.6;overflow:visible;outline:0!important;padding:48px 44px 150px;pointer-events:auto!important}
+.mob .slide:not(.active){display:none!important}
+.mob .slide.blue{background:var(--blue)}.mob .slide.white{background:#fff}
+.mob .slide [style*="position:absolute"],.mob .slide .rubric,.mob .slide .title,.mob .slide .sub,.mob .slide .area,.mob .slide .cabs{position:relative!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;width:auto!important;max-width:100%!important;height:auto!important}
+.mob .slide .rubric{font-size:30px;margin:0 0 14px}
+.mob .slide .title{font-size:62px;line-height:1;margin:0 0 18px}
+.mob .slide .sub,.mob .slide p.t{font-size:32px;margin:0 0 24px}
+.mob .slide .area{margin:28px 0 0;overflow:visible}
+.mob .slide h1{font-size:104px!important;line-height:1!important;margin:20px 0!important}
+.mob .slide .g,.mob .slide .hubrow,.mob .slide .cabs .cn,.mob .slide [style*="grid-template-columns"]{grid-template-columns:1fr!important}
+.mob .slide .flow{flex-direction:column}
+.mob .slide .flow>.ln{width:4px;height:30px;margin:0 auto}
+.mob .slide .flow>.ln::before,.mob .slide .flow>.ln::after{display:none}
+.mob .slide .agencies{columns:1;height:auto}
+.mob .slide table{display:block;overflow-x:auto}
+.mob .slide .card{margin-bottom:0}
+.mob .slide .ph.xl{width:100%;height:auto;max-height:700px}
+.mob .slide [style*="width:760px"],.mob .slide [style*="width:520px"],.mob .slide [style*="width:420px"],.mob .slide [style*="width:380px"],.mob .slide [style*="width:1280px"],.mob .slide [style*="width:1300px"]{width:100%!important}
+.mob #cloud{max-width:86vw;font-size:17px}
+.mob .slide .mx{grid-template-columns:96px repeat(4,minmax(0,1fr))!important;gap:10px!important}
+.mob .slide .mx .cs{font-size:21px!important}.mob .slide .mx .lbl{font-size:19px!important;letter-spacing:-.01em}.mob .slide .mx .lbl span{font-size:16px!important}.mob .slide .mx .ct{font-size:19px!important}.mob .slide .mx .card{padding:10px 8px!important}
+.mob .slide [style*="grid-column:span"],.mob .slide [style*="grid-column:2 / span"]{grid-column:1 / -1!important}
+.mob .slide .hl,.mob .slide .dv,.mob .slide .lbl{white-space:normal!important;overflow-wrap:anywhere}
+.mob .slide .flip{min-height:0!important}
+.mob .slide .cs{font-size:27px;line-height:1.12}
+.mob .slide .ct{font-size:34px}
+.mob .slide .lbl,.mob .slide .hl{font-size:24px;margin-bottom:10px}
+.mob .slide .dv{font-size:22px}
+.mob .slide li{font-size:30px}
+.mob .slide .card{padding:20px 24px}
+.mob .slide .rubric{font-size:28px}
+.mob .slide .title{font-size:58px}
+
+/* ===== МОБІЛЬНИЙ ДОДАТОК: нижня панель з іконками, смужка прогресу, титульний екран ===== */
+html.mob{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+.mob button{touch-action:manipulation}
+.mob #hud{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--blue);z-index:20}
+.mob #hud::before{content:"";position:absolute;left:0;right:0;top:-36px;height:36px;background:linear-gradient(rgba(108,111,224,0),var(--blue));pointer-events:none}
+.mob #hud .sp,.mob #prog,.mob #bOv,.mob #bFs,.mob #bFit{display:none!important}
+.mob #hud button{width:100%;height:52px;padding:0;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:0;background:var(--white)}
+.mob #hud button svg{width:26px;height:26px;fill:none;stroke:var(--blue);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.mob #bNext{background:var(--yellow)!important}
+#mprog{display:none}
+.mob #mprog{display:block;position:fixed;left:0;top:0;height:5px;background:var(--yellow);z-index:21;width:0;transition:width .3s}
+
+/* ===== МОБІЛЬНИЙ ДОДАТОК v2 ===== */
+.mob #s-title.active,.mob #s-final.active{display:flex!important;flex-direction:column;align-items:center;text-align:center;padding:56px 32px 170px;overflow:hidden!important}
+.mob #s-title>*,.mob #s-final>*{position:relative;z-index:1}
+.mob #s-title>svg,.mob #s-final>svg{display:block!important;position:absolute!important;z-index:0!important;left:auto!important;right:0!important;bottom:16%!important;top:auto!important;width:100%!important;height:auto!important;max-height:none!important;opacity:.95}
+.mob #s-title>img,.mob #s-final>img{order:1;height:100px!important;width:auto!important;max-width:none!important;align-self:flex-start}
+.mob #s-title .rubric,.mob #s-final .rubric{order:2;margin:14vh 0 0!important;text-align:center}
+.mob #s-title h1,.mob #s-final h1{order:3;font-size:92px!important;line-height:.98!important;margin:18px 0 0!important;text-align:center;width:100%!important}
+.mob #s-final h1{font-size:76px!important;margin-top:16vh!important}
+.mob #s-local .lbl[style*="font-size:28px"]{display:none}
+.mob #s-title button.go,.mob #s-final button.go{order:4;margin-top:48px!important;width:100%!important;justify-content:center;text-align:center;padding:24px 30px;border-radius:30px}
+.mob #s-title button.go .ct,.mob #s-final button.go .ct{font-size:44px!important;text-align:center}
+.mob #s-title .coord,.mob #s-final .coord{display:block!important;order:6;margin-top:auto!important;text-align:center;font-size:28px!important;position:relative!important}
+.mob #s-title .byl,.mob #s-final .byl{order:7;margin-top:10px!important;text-align:center!important;font-size:30px!important;opacity:.95}
+.mob #s-title .rubric+*{}
+/* відступи й щільність */
+.mob .slide .area{margin-top:22px}
+.mob .slide .g{gap:14px}
+.mob .slide .lbl{margin:20px 0 10px}
+.mob .slide .area>.lbl:first-child,.mob .slide .col>.lbl:first-child{margin-top:0}
+.mob .slide .dv{margin:24px 0 14px}
+.mob .slide li{margin-bottom:12px}
+.mob .slide .flow>.card{min-height:0!important;padding:16px 20px!important}
+.mob .slide .flow>.ln{height:14px}
+.mob .slide .flow .ct{font-size:30px!important}.mob .slide .flow .cs{font-size:25px!important;margin-top:8px!important}
+.mob .slide .xl .cs{font-size:26px}.mob .slide .xl .ct{font-size:32px}
+.mob .slide [style*="top:70px"][style*="right:96px"]{width:100%!important;margin:0 0 22px!important}
+/* особи: імена переносяться, відступи від рамки */
+.mob .slide .row{padding:20px 22px!important;gap:18px!important;min-height:0;margin-bottom:6px}
+.mob .slide .row{flex:none!important;height:auto!important}
+.mob .slide [style*="flex-direction:column"]{height:auto!important}
+.mob .slide .row .rt{min-width:0;flex:1;overflow-wrap:anywhere}
+.mob .slide .row .nm{display:block!important;margin:0 0 6px!important}
+.mob .slide .row .nm .r{display:block;white-space:normal!important;font-size:20px!important;opacity:.8;margin:0 0 4px!important}
+.mob .slide .row .nm .n{display:block;white-space:normal!important;font-size:27px!important;line-height:1.08}
+.mob .slide .row .cs{font-size:23px!important;line-height:1.12}
+.mob .slide .row .ph{width:92px;height:92px;border-radius:20px}
+/* суди: спрощений список замість матриці */
+.mobonly{display:none}
+.mob .mobonly{display:block}
+.mob .slide .mx{display:none!important}
+.mob .crt .mobonly .cg3{background:var(--blue);color:#fff;border-radius:22px;padding:18px 20px;margin-bottom:14px}
+.mob .crt .mobonly .cg3 h4{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:28px;line-height:1;margin:0 0 4px;color:var(--yellow)}
+.mob .crt .mobonly .cg3 .sb{font-size:22px;opacity:.9;margin-bottom:12px}
+.mob .crt .mobonly .st{display:flex;gap:12px;align-items:baseline;padding:8px 0;border-top:2px solid rgba(255,255,255,.35);font-size:27px;line-height:1.1}
+.mob .crt .mobonly .st b{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:20px;min-width:128px;color:var(--yellow)}
+/* піраміда актів: сходинки */
+.mob .pyr{align-items:flex-start;gap:10px}
+.mob .pyr>div{display:block!important;padding:16px 22px!important;text-align:left}
+.mob .pyr>div:nth-child(1){width:60%!important}.mob .pyr>div:nth-child(2){width:70%!important}.mob .pyr>div:nth-child(3){width:80%!important}.mob .pyr>div:nth-child(4){width:90%!important}.mob .pyr>div:nth-child(5){width:100%!important}
+.mob .pyr .cs{margin-top:4px;font-size:23px}
+/* шлях рішення: гортання вибору */
+.mob #scn{flex-wrap:nowrap!important;overflow-x:auto;margin:0 -26px 20px!important;padding:0 26px 4px;gap:10px!important;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.mob #scn .card{flex:none;scroll-snap-align:start;width:auto!important;padding:14px 24px!important;white-space:nowrap}
+.mob #scn .ct{font-size:26px!important}
+/* меню */
+#mmenu{display:none}
+.mob #mmenu.on{display:block;position:fixed;inset:0;z-index:40;background:var(--blue);overflow-y:auto;padding:20px 18px calc(30px + env(safe-area-inset-bottom))}
+#mmenu .mh{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-20px;background:var(--blue);padding:16px 0 12px;margin-bottom:6px}
+#mmenu .mh b{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:28px}
+#mmenu .mx2{width:48px;height:48px;border-radius:16px;background:#fff;color:var(--blue);font-size:26px;display:flex;align-items:center;justify-content:center}
+#mmenu .mi{display:flex;gap:12px;align-items:center;width:100%;padding:13px 16px;margin-bottom:8px;border-radius:16px;background:#fff;color:var(--blue);font-size:18px;line-height:1.15}
+#mmenu .mi span{opacity:.55;min-width:26px;font-size:15px}
+#mmenu .mi{scroll-margin-top:90px}
+#mmenu .mi.cur{background:var(--yellow)}
+#mmenu .mi.big{font-family:"Unbounded",sans-serif;text-transform:uppercase;font-size:20px}
+</style>
+<style>
+/* ===== Стиль сайту УАЛ Львів: фіолетовий + лайм, Unbounded/Inter, світле тло, заокруглення ===== */
+:root{--blue:#6c6fe0;--white:#FFFFFF;--yellow:#e4f04a;--ink:#17182c;--bg:#f6f6fb;--vsoft:#a9acf2;--vbg:#eeeffd}
+html,body{background:var(--bg)}
+body{font-family:"Inter",sans-serif;font-variation-settings:normal;-webkit-font-smoothing:antialiased}
+b,strong{font-weight:600}
+.rubric,h1,h2,h3,.cap,.ct,.lbl,.hl,.dv,.tb th,.agencies .gh,#prog,#hud button,.tag,#cloud .cl,#tour .tt,#tour button,.cbtn,.cg h3,.cg .ts b,.nm .r,.stp span,#cs-time,.mob #crt .mobonly .cg3 h4,#mmenu .mh b,#mmenu .mi.big,#mmap .mmh b,#mmap .rt,#mmap .mmt button,#mmenu .mi.mapb{font-family:"Unbounded",sans-serif;font-weight:600;text-transform:none;letter-spacing:-.01em}
+.rubric,.lbl,.hl,.dv,.tb th,#prog{text-transform:uppercase;letter-spacing:.06em;font-family:"Inter",sans-serif;font-weight:700}
+.slide{border-radius:44px}
+.slide.blue{background:var(--blue);outline:0;box-shadow:0 30px 80px rgba(108,111,224,.35)}
+.slide.white{background:#fff;color:var(--ink);outline:0;box-shadow:0 2px 4px rgba(23,24,44,.05),0 30px 80px rgba(23,24,44,.10);--hc:var(--ink);--rc:var(--blue);--dot:var(--blue)}
+.slide.white .card{background:var(--vbg);color:var(--ink);--dot:var(--blue)}
+.slide.white .card .ct{color:var(--ink)}
+.slide.blue .card{box-shadow:0 10px 30px rgba(23,24,44,.12)}
+.card{border-radius:28px}
+.card.y,button.card:hover,button.card:focus-visible,.flip.open,.term:hover,.tb button:hover,.agi:hover,.slide mark,#cloud,#tour .tb2,.cbtn.y,#mmenu .mi.cur,.mob #bNext{color:var(--ink)!important;--dot:var(--ink)}
+.slide.white button.card:hover,.slide.white button.card:focus-visible{background:var(--yellow)!important}
+.slide.sel{outline:36px solid var(--yellow)}
+#world.ov .slide.active{outline:40px solid var(--yellow)}
+#routes line{stroke:var(--vsoft)}
+#routes circle{fill:var(--blue)}
+.tag{color:var(--blue)}
+#hud button{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(23,24,44,.06),0 6px 18px rgba(23,24,44,.10);font-size:14px}
+#hud button:hover{background:var(--yellow)}
+#hud #bNext{background:var(--blue);color:#fff}
+#prog{background:var(--ink);color:#fff}
+#hint{background:var(--ink)}
+#cloud{border-radius:22px;box-shadow:0 16px 40px rgba(23,24,44,.22)}
+#tour .tb2{border-radius:24px}
+#tour button{background:var(--ink)}
+/* Unbounded ширший за Fixel — підтискаємо щільні слайди */
+.loc .ct{font-size:30px}.loc .cs{font-size:24px}.loc .card{padding:14px 24px}.hubrow .card{padding:10px 20px}
+#s-localcouncil .g3 .cs{font-size:24px}#s-localcouncil .card{padding-top:16px;padding-bottom:16px}
+.slide .cs{line-height:1.04}#s-localcouncil .ct,#s-hub .ct{font-size:28px}
+/* телефон */
+.mob .slide{border-radius:0;box-shadow:none}
+.mob .slide.white{background:var(--bg)}
+.mob .slide.white .card{background:#fff;box-shadow:0 1px 2px rgba(23,24,44,.05),0 10px 28px rgba(23,24,44,.08)}
+.mob #hud{background:rgba(246,246,251,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.mob #hud::before{background:linear-gradient(rgba(246,246,251,0),rgba(246,246,251,.92))}
+.mob #hud button{background:#fff;box-shadow:0 1px 2px rgba(23,24,44,.06),0 4px 12px rgba(23,24,44,.08)}
+.mob #hud button svg{stroke:var(--ink)}
+.mob #bNext{background:var(--blue)!important}
+.mob #bNext svg{stroke:#fff!important}
+.mob #mprog{background:var(--blue)}
+#mmenu.on,.mob #mmenu.on{background:var(--bg)!important;color:var(--ink)}
+#mmenu .mh{background:var(--bg)!important}
+#mmenu .mx2{background:var(--ink)!important;color:#fff!important}
+#mmenu .mi{box-shadow:0 1px 2px rgba(23,24,44,.05),0 6px 16px rgba(23,24,44,.06);color:var(--ink)!important}
+#mmenu .msite{color:var(--blue)!important;font-weight:600}
+#mmap{background:var(--bg)!important;color:var(--ink)}
+#mmap .mmh{background:linear-gradient(var(--bg) 60%,rgba(246,246,251,0))!important}
+#mmap .mmh button{background:var(--ink)!important;color:#fff!important}
+#mmap .mmt span{background:rgba(23,24,44,.78)!important;color:#fff}
+#mmap .rl{stroke:var(--vsoft)!important}
+#mroute line{stroke:var(--blue)!important}
+#mroute circle{fill:var(--blue)!important}
+html.mflying .slide.blue{outline:0!important;box-shadow:0 20px 60px rgba(108,111,224,.4)}
+html.mflying .slide.white{outline:0!important;box-shadow:0 20px 60px rgba(23,24,44,.18)}
+#mfly .slide,html.mflying .slide{border-radius:36px}
+</style>
+</head>
+<body>
+<div hidden aria-hidden="true"><div id="cs-abs"></div><div id="cs-g"></div><div id="cs-go"></div><div id="cs-grid"></div><div id="cs-list"></div><div id="cs-meta"></div><div id="cs-min"></div><div id="cs-names"></div><div id="cs-time"></div><div id="cs-tm"></div><div id="cs-tmgo"></div></div>
+
+<div id="view"><div id="world"><svg id="routes" viewBox="-12000 -12000 30000 30000"></svg></div></div>
+<div id="hud">
+  <button id="bSite" title="Повернутися на сайт осередку">← Сайт</button>
+  <button id="bBack" title="Повернутися на слайд, де ти був">↩ Назад</button>
+  <button id="bMap" title="Карта влади">Карта</button>
+  <button id="bOv" title="Показати всі слайди (клавіша O)">Огляд</button>
+  <span class="sp"></span>
+  <button id="bPrev" title="Попередній слайд сценарію">◀</button>
+  <span id="prog"></span>
+  <button id="bNext" title="Наступний слайд сценарію">Далі ▶</button>
+  <span class="sp"></span>
+  <button id="bFit" title="Повернути камеру на поточний слайд (клавіша 0)" hidden>На слайд</button>
+  <button id="bHelp" title="Як це працює">?</button>
+  <button id="bFs">Повний екран</button>
+
+</div>
+<div id="cloud"></div>
+<div id="tour"><div class="tr"></div><div class="tb2"></div></div>
+
+<script src="notes.js"></script>
+<script>
+/* ============== ДАНІ ============== */
+var X = 2400, Y = 1440;           // крок між слайдами
+var S = [];                       // слайди
+var LINKS = [];                   // маршрути між слайдами
+function add(id, x, y, theme, html) { S.push({id:id, x:x, y:y, theme:theme, html:html}); }
+function link(a, b) { LINKS.push([a, b]); }
+
+var H = function (r, t, sub) { return '<div class="rubric">' + r + '</div><h2 class="title">' + t + '</h2>' + (sub ? '<p class="sub" style="top:' + (sub.top || 200) + 'px">' + sub.t + '</p>' : ''); };
+var ULM = function (a) { return UL(a, 'mid'); };
+var UL = function (a, cls) { return '<ul class="' + (cls || '') + '">' + a.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>'; };
+var GO = function (id, t, s, cls) { return '<button class="card go ' + (cls || '') + '" data-go="' + id + '"><div class="ct">' + t + '</div>' + (s ? '<div class="cs">' + s + '</div>' : '') + '</button>'; };
+var MODE = function (g, n, stack) {
+  return '<div class="g ' + (stack ? '' : 'g2') + '" style="gap:14px"><div class="card" style="padding:14px 22px"><div class="lbl" style="margin-bottom:8px">Загалом</div><div class="cs" style="margin:0;font-size:25px">' + g + '</div></div><div class="card y" style="padding:14px 22px"><div class="lbl" style="margin-bottom:8px">Зараз · воєнний стан</div><div class="cs" style="margin:0;font-size:25px">' + n + '</div></div></div>';
+};
+var PHERR = "if(!this.dataset.t){this.dataset.t=1;this.src=this.src.replace(/\\.jpg$/,'.png')}else{var p=this.closest('.pitem');(p||this).remove()}";
+var PH = function (key, cap) { return '<div class="pitem"><img src="assets/photos/' + key + '.jpg" alt="" onerror="' + PHERR + '"><div class="pc">' + cap + '</div></div>'; };
+var PHS = function (key, cls) { return '<img class="ph ' + (cls || '') + '" src="assets/photos/' + key + '.jpg" alt="" onerror="' + PHERR + '">'; };
+var PHERR2 = "if(!this.dataset.t){this.dataset.t=1;this.src=this.src.replace('portrait/','')}else if(this.dataset.t==1){this.dataset.t=2;this.src=this.src.replace('.jpg','.png')}else{(this.closest('.pitem')||this).remove()}";
+var PHP = function (key, cls) { return '<img class="ph ' + (cls || '') + '" src="assets/photos/portrait/' + key + '.jpg" alt="" onerror="' + PHERR2 + '">'; };
+var NM = function (who) { return who ? '<div class="nm"><span class="r">' + who[0] + '</span><span class="n">' + who[1] + '</span></div>' : ''; };
+var CARDP = function (t, sx, keys, cls, size, who) {
+  keys = keys || [];
+  var tt = '<div><div class="ct" style="margin-bottom:8px">' + t + '</div>' + NM(who) + '</div>';
+  var head;
+  if (keys.length > 1) head = '<div style="display:flex;gap:10px;margin-bottom:10px">' + keys.map(function (k) { return PHS(k, 'l2'); }).join('') + '</div>' + tt;
+  else if (keys.length === 1) head = '<div style="display:flex;gap:16px;align-items:flex-start;margin-bottom:6px">' + PHS(keys[0], size || 'l') + tt + '</div>';
+  else head = tt;
+  return '<div class="card ' + (cls || '') + '">' + head + (sx ? '<div class="cs">' + sx + '</div>' : '') + '</div>';
+};
+var CARD = function (t, s, cls) { return '<div class="card ' + (cls || '') + '"><div class="ct">' + t + '</div>' + (s ? '<div class="cs">' + s + '</div>' : '') + '</div>'; };
+
+/* ---- Титул ---- */
+add('title', 0, -2, 'blue',
+ '<img class="logo" src="assets/logos/ukr_long_white.svg" alt="УАЛ" style="position:absolute;left:96px;top:72px;height:84px">' +
+ '<svg style="position:absolute;right:0;bottom:0" width="900" height="520" viewBox="0 0 900 520"><g class="deco-l" stroke-width="4" fill="none"><polyline points="40,460 260,300 430,360 640,150 860,230"/></g><g class="deco-d"><circle cx="40" cy="460" r="12"/><circle cx="260" cy="300" r="12"/><circle cx="430" cy="360" r="12"/><circle cx="640" cy="150" r="12"/><circle cx="860" cy="230" r="12"/></g></svg>' +
+ '<div class="rubric" style="top:330px">Інтерактивна карта влади</div>' +
+ '<h1 style="position:absolute;left:96px;top:380px;font-size:170px;line-height:.92">Як працює<br><span class="acc-t">держава</span></h1>' +
+ '<button class="card y go" data-go="questions" style="position:absolute;left:96px;top:800px;width:auto"><div class="ct" style="font-size:44px">Почати</div></button>' +
+ '<div style="position:absolute;right:96px;top:96px;text-align:right;font-size:28px;line-height:1.25" class="byl">by Дмитро Чернявський, ментор УАЛ Львів</div>' +
+ '<div style="position:absolute;left:96px;bottom:120px;font-size:28px" class="coord">49.8529° N 24.0273° E</div>');
+
+/* ---- Хаб ---- */
+add('hub', 0, 0, 'blue',
+ H('Карта', 'Влада в Україні', {t: 'Рада формує уряд, а Президент — глава держави. Така республіка називається парламентсько-президентською', top: 192}) +
+ '<div style="position:absolute;left:96px;top:245px;width:1280px">' +
+   '<div style="display:flex;justify-content:center"><div style="width:520px">' + GO('narod', 'Народ', 'єдине джерело влади', 'y') + '</div></div><div class="vl"></div>' +
+   '<div class="hubrow r3">' +
+     '<div><div class="hl">Законодавча</div>' + GO('rada', 'Верховна Рада', 'пише закони, формує уряд') + '</div>' +
+     '<div><div class="hl">Виконавча</div>' + GO('kabmin', 'Уряд', 'виконує закони') + '</div>' +
+     '<div><div class="hl">Судова</div>' + GO('courts', 'Суди', 'вирішують спори') + '</div>' +
+   '</div><div class="vl"></div>' +
+   '<div style="display:flex;justify-content:center"><div style="width:760px">' + GO('president', 'Президент', 'глава держави · поза гілками, пов\'язує їх') + '</div></div>' +
+   '<div class="dv"><span>Спеціалізовані органи · поза трьома гілками</span></div>' +
+   '<div class="hubrow r4">' +
+     '<div><div class="hl">Президент і Кабмін</div>' + GO('security', 'Безпека і оборона', 'ЗСУ, СБУ, НГУ, ДПСУ') + '</div>' +
+     '<div><div class="hl">Кабмін · прокуратура · суд</div>' + GO('anticor', 'Антикорупційна вертикаль', 'НАЗК, НАБУ, САП, ВАКС') + '</div>' +
+     '<div><div class="hl">Генпрокурор · Кабмін</div>' + GO('law', 'Прокуратура і розслідування', 'прокурор, ДБР, поліція, БЕБ') + '</div>' +
+     '<div><div class="hl">Призначає Рада</div>' + GO('indep', 'Незалежні інституції', 'НБУ, ЦВК, Рахункова палата') + '</div>' +
+   '</div><div class="dv"><span>Окремо · обирає громада</span></div>' +
+   GO('local', 'Місцева влада', 'ради громад, районів, областей · державні адміністрації') +
+ '</div>' +
+ '<div style="position:absolute;left:1470px;top:245px;width:354px;display:flex;flex-direction:column;gap:18px">' +
+   '<div class="hl">Подивись інакше</div>' +
+   GO('faces', 'Хто очолює гілки') + GO('path', 'Шлях рішення до тебе') + GO('who', 'Хто кого призначає') + GO('checks', 'Стримування і противаги') + GO('acts', 'Який акт сильніший') + GO('final', 'Фінал', '', 'y') +
+ '</div>');
+link('title', 'hub');
+
+/* ---- Народ ---- */
+add('narod', -1, -1, 'white',
+ H('Влада · Народ', 'Народ — єдине джерело влади', {t: 'Стаття 5 Конституції', top: 196}) +
+ '<div class="area"><div class="g g4">' +
+   CARD('Вибори', 'З 18 років голосуєш за Президента, Раду, місцеві ради й голів громад. Депутатом можна стати з 21, Президентом — з 35') +
+   CARD('Референдум', 'Народ вирішує найважливіші питання напряму') +
+   CARD('Петиції й запити', 'Петиція до Президента, Ради чи Кабміну: 25 000 підписів за 3 місяці. Запит на публічну інформацію — безкоштовно') +
+   CARD('Участь у громаді', 'Громадські слухання, бюджет участі, ГО, волонтерство, суд') +
+ '</div>' +
+ '<div style="margin-top:28px">' + MODE('Вибори Президента, Ради й місцевих рад кожні 5 років', 'Вибори не проводять. Президент і Рада працюють до нових виборів') + '</div><div class="g g2" style="margin-top:20px">' + GO('path', 'Як петиція доходить до влади') + GO('local', 'Де твій голос чути найближче') + '</div></div>');
+link('hub', 'narod');
+
+/* ---- Президент ---- */
+add('president', 0, -1, 'blue',
+ H('Влада · Глава держави', 'Президент України', {t: 'Він глава держави й гарант Конституції. Зараз це Володимир Зеленський', top: 196}) +
+ '<div class="area"><div class="g g3">' +
+ '<div class="col"><div class="lbl">Як стає президентом</div>' + UL(['Обирають громадяни на 5 років', 'Від 35 років, 10 років проживає в Україні, володіє державною мовою', 'Не більше двох строків поспіль']) + '<div style="margin-top:20px">' + MODE('Вибори кожні 5 років', 'Вибори не проводять. Президент залишається на посаді до нових виборів', true) + '</div></div>' +
+ '<div class="col"><div class="lbl">Що може</div>' + UL(['Вносить законопроєкти до Ради', 'Підписує закон або повертає з вето (15 днів)', 'Видає укази й розпорядження', 'Верховний Головнокомандувач, голова РНБО', 'Призначає Генпрокурора (за згодою Ради), голів ОДА (за поданням Кабміну), суддів (за поданням ВРП)', 'Вносить до Ради кандидатури Прем\'єра, міністрів оборони й закордонних справ, голів СБУ та НБУ, членів ЦВК']) + '</div>' +
+ '<div class="col"><div class="lbl">Хто стримує</div>' + UL(['Рада: імпічмент', 'Конституційний Суд: перевіряє укази', 'Суди', 'Народ: вибори']) +
+   '<div style="margin-top:20px;display:grid;gap:14px">' + GO('rada', 'Верховна Рада') + GO('ksu', 'Конституційний Суд') + GO('ofis', 'Офіс Президента', 'допоміжний орган') + '</div></div>' +
+ '</div></div>');
+link('hub', 'president');
+
+/* ---- Верховна Рада ---- */
+add('rada', -1, 0, 'white',
+ H('Законодавча влада', 'Верховна Рада', {t: 'Єдиний орган законодавчої влади. У ній 450 народних депутатів, а очолює її Руслан Стефанчук', top: 196}) +
+ '<div class="area"><div class="g g3">' +
+ '<div class="col"><div class="lbl">Хто там</div>' + UL(['Обирають на 5 років; депутатом можна бути з 21', 'Керівництво обирає сама Рада: Голова Руслан Стефанчук, перший заступник Олександр Корнієнко, заступниця Олена Кондратюк', 'Комітети готують законопроєкти, фракції об\'єднують депутатів']) + '<div style="margin-top:20px">' + MODE('Нові вибори через 5 років', 'Вибори не проводять. Повноваження Ради тривають до першого засідання нової Ради після скасування воєнного стану (ст. 83)', true) + '</div></div>' +
+ '<div class="col"><div class="lbl">Що робить</div>' + UL(['Ухвалює закони й держбюджет (226 голосів)', 'Призначає Прем\'єра й міністрів, може висловити недовіру уряду', 'Призначає голів СБУ та НБУ, членів ЦВК, Рахункової палати, омбудсмана', 'Дає згоду на Генпрокурора', 'Призначає 6 із 18 суддів КСУ', 'Може розпочати імпічмент Президента']) + '</div>' +
+ '<div class="col"><div class="lbl">Хто вносить закони</div>' +
+   '<div class="card y" style="margin-bottom:20px"><div class="ct" style="font-size:30px">Президент<br>Народні депутати<br>Кабмін<br>Нацбанк</div><div class="cs">Президент може позначити законопроєкт невідкладним, тоді Рада розгляне його позачергово</div></div>' +
+   GO('committees', 'Комітети · 23') + '<div style="margin-top:14px">' + GO('lawpath', 'Шлях закону') + '</div></div>' +
+ '</div></div>');
+link('hub', 'rada');
+
+add('lawpath', -2, 0, 'blue',
+ H('Верховна Рада · Шлях закону', 'Від ідеї до закону') +
+ '<div class="area tall" style="top:260px"><div class="flow">' +
+ CARD('1. Внесення', 'Президент, нардепи, Кабмін чи Нацбанк подають законопроєкт') + '<div class="ln"></div>' +
+ CARD('2. Комітет', 'Профільний комітет вивчає й дає висновок') + '<div class="ln"></div>' +
+ CARD('3. Читання', 'Перше, друге й третє читання, поправки, голосування') + '<div class="ln"></div>' +
+ CARD('4. 226 голосів', 'Більшість від 450. Закон підписує Голова Ради') + '<div class="ln"></div>' +
+ CARD('5. Президент', 'До 15 днів: підписує й оприлюднює або повертає з вето') + '<div class="ln"></div>' +
+ CARD('6. Чинність', 'Зазвичай через 10 днів після оприлюднення') +
+ '</div>' +
+ '<div class="g g3" style="margin-top:44px"><div class="card y"><div class="ct">Вето</div><div class="cs">Рада може подолати його двома третинами голосів (300). Тоді Президент мусить підписати закон</div></div>' + GO('readings', 'Що таке читання', 'Перше, друге, третє: що відбувається') + GO('narod', 'А де тут ти?', 'Пиши депутатам, подавай петицію, голосуй на виборах') + '</div></div>');
+link('rada', 'lawpath');
+
+
+/* ---- Читання законопроєкту ---- */
+add('readings', -3, -1, 'blue',
+ H('Верховна Рада · Читання', 'Що таке читання законопроєкту', {t: 'Закон не ухвалюють за один раз. Ідея, текст і правка проходять окремо', top: 196}) +
+ '<div class="area tall" style="top:290px"><div class="flow">' +
+ CARD('1. Перше читання', 'Обговорюють ідею й основні положення. Голосують «за основу»: потрібно 226 голосів. Або відхиляють, або повертають автору') + '<div class="ln"></div>' +
+ CARD('2. Поправки', 'Після «за основу» депутати 14 днів вносять поправки (Рада може скоротити строк). Комітет збирає їх і дає висновок') + '<div class="ln"></div>' +
+ CARD('3. Друге читання', 'Розглядають текст по статтях і голосують за поправки. Якщо все добре, закон ухвалюють одразу «в цілому»') + '<div class="ln"></div>' +
+ CARD('4. Третє читання', 'Лише за потреби. Правлять формулювання, нумерацію й посилання, але не зміст. Потім «в цілому»') +
+ '</div><div class="g g3" style="margin-top:30px;gap:20px">' +
+ '<div class="card y"><div class="ct" style="font-size:28px">«За основу»</div><div class="cs" style="font-size:25px">Ідею підтримали, але закону ще немає. Він з\'являється після голосування «в цілому» й підпису Президента</div></div>' +
+ '<div class="card"><div class="ct" style="font-size:28px">Чому так</div><div class="cs" style="font-size:25px">Щоб закон не ухвалили поспіхом: спершу ідея, потім кожна стаття, потім технічна перевірка. На кожному етапі можна вплинути</div></div>' +
+ '<div class="card"><div class="ct" style="font-size:28px">Швидкий шлях</div><div class="cs" style="font-size:25px">Простий законопроєкт можна ухвалити «за основу та в цілому» одним голосуванням</div></div>' +
+ '</div><div style="margin-top:24px;width:420px">' + GO('lawpath', 'До шляху закону') + '</div></div>');
+link('lawpath', 'readings');
+
+/* ---- Уряд ---- */
+add('kabmin', 0, 1, 'white',
+ H('Виконавча влада', 'Кабінет Міністрів', {t: 'Вищий орган виконавчої влади. Уряд очолює Сергій Корецький', top: 196}) +
+ '<div class="area"><div class="g g3">' +
+ '<div class="col"><div class="lbl">Хто там</div>' + ULM(['Прем\'єр-міністр, віце-прем\'єри, міністри', 'Прем\'єра призначає Рада за поданням Президента', 'Інших міністрів: Рада за поданням Прем\'єра', 'Міністрів оборони й закордонних справ: Рада за поданням Президента']) + '</div>' +
+ '<div class="col"><div class="lbl">Що робить</div>' + ULM(['Виконує закони', 'Складає й виконує держбюджет', 'Керує міністерствами та іншими органами виконавчої влади', 'Видає постанови й розпорядження', 'Відповідальний перед Президентом, підзвітний Раді (недовіра — 226 голосів)']) + '</div>' +
+ '<div class="col"><div class="lbl">Що всередині</div><div style="display:grid;gap:18px">' + GO('ministries', '17 міністерств', 'що кожне робить') + GO('agencies', '57 служб, агентств, інспекцій', 'повний перелік') + GO('local', 'Місцева влада', 'голови ОДА за поданням Кабміну') + '</div></div>' +
+ '</div></div>');
+link('hub', 'kabmin');
+
+/* ---- Міністерства ---- */
+var MIN = [
+ {id:'mfa', photo:'sybiha', head:'Андрій Сибіга', role:'', ab:'МЗС', n:'Закордонні справи', full:'Міністерство закордонних справ', by:'Президент',
+  b:['Формує й реалізує зовнішню політику: переговори з державами, ЄС і НАТО', 'Керує посольствами та консульствами', 'Забезпечує консульські функції в Україні й за кордоном', 'Захищає права українців за кордоном'],
+  you:'Загубив паспорт за кордоном чи потрібна допомога поза Україною — звертайся до консульства.'},
+ {id:'mvs', photo:'vyhivskyi', head:'Іван Вигівський', role:'', ab:'МВС', n:'Внутрішні справи', full:'Міністерство внутрішніх справ', by:'Прем\'єр',
+  b:['Формує політику у сфері безпеки, порядку, цивільного захисту й міграції', 'Спрямовує Нацполіцію, Нацгвардію, ДСНС, Прикордонну та Міграційну служби', 'Через сервісні центри видає права й реєструє авто'],
+  sub:['Національна поліція', 'Адміністрація Прикордонної служби', 'Міграційна служба', 'ДСНС'],
+  you:'Поліція на виклик, права, паспорт, сигнал тривоги й укриття — це лінія МВС.'},
+ {id:'mrebuild', photo:'kalashnyk', head:'Микола Калашник', role:'', ab:'Мінвідновлення', n:'Відновлення і транспорт', full:'Міністерство з відновлення, інфраструктури та транспорту', by:'Прем\'єр',
+  b:['Формує політику в транспорті: дороги, залізниця, порти, авіація', 'Відповідає за відновлення зруйнованого й захист критичної інфраструктури', 'Залучає міжнародне фінансування на відбудову й транспортні проєкти', 'Працює над логістикою та пропускною спроможністю кордону'],
+  you:'Чи їздитимуть потяги, чи відремонтують дорогу й порт — рішення цього міністерства.'},
+ {id:'mdigital', photo:'ferchuk', head:'Оксана Ферчук', role:'', ab:'Мінцифри', n:'Цифрова трансформація', full:'Міністерство цифрової трансформації', by:'Прем\'єр',
+  b:['Формує політику цифровізації, цифрового розвитку й електронного урядування', 'Розвиває «Дію» та єдиний портал державних послуг', 'Відповідає за електронні довірчі послуги й ідентифікацію: електронний підпис, BankID, Mobile ID', 'Курує розвиток ІТ-індустрії та штучного інтелекту'],
+  you:'Документи в телефоні, послуги без черг, відкриття ФОП онлайн.'},
+ {id:'mcomm', photo:'bezhin', head:'Віталій Безгін', role:'', ab:'Мінгромад', n:'Громади та переселенці', full:'Міністерство у справах громад, територій та внутрішньо переміщених осіб', by:'Прем\'єр',
+  b:['Формує регіональну політику й політику місцевого самоврядування, відповідає за адміністративно-територіальний устрій', 'Відповідає за житлову політику, будівництво й містобудування', 'Підтримує внутрішньо переміщених осіб: право на житло, адаптація, допомога під час евакуації', 'Займається територіями бойових дій і тимчасово окупованими територіями'],
+  you:'Допомога переселенцям, будівельні норми, розвиток твоєї громади.'},
+ {id:'magro', photo:'vysotskyi', head:'Тарас Висоцький', role:'', ab:'Мінагро', n:'Аграрна політика', full:'Міністерство аграрної політики та продовольства', by:'Прем\'єр',
+  b:['Формує аграрну політику та політику продовольчої безпеки', 'Відповідає за сільське господарство, ветеринарію й безпечність харчових продуктів', 'Веде земельні відносини, землеустрій і Державний земельний кадастр', 'Опікується рибним господарством, меліорацією й розвитком сільських територій'],
+  sub:['Служба геодезії, картографії та кадастру', 'Агентство меліорації, рибного господарства та продовольчих програм'],
+  you:'Ціни на їжу, земля, ветеринарні й харчові перевірки, програми для фермерів.'},
+ {id:'meco', photo:'kravchenko', head:'Олександр Кравченко', role:'', ab:'Мінекономіки', n:'Економіка і довкілля', full:'Міністерство економіки та довкілля', by:'Прем\'єр',
+  b:['Формує економічну політику: зовнішня торгівля, промисловість, інвестиції, підприємництво', 'Відповідає за державні закупівлі, держмайно, технічне регулювання й захист прав споживачів', 'Формує політику у сфері праці, зайнятості й охорони праці', 'Охороняє довкілля: відходи, води, надра, біорізноманіття'],
+  sub:['Служба з питань праці', 'Агентство резервів', 'Служба експортного контролю', 'Агентство лісових ресурсів', 'Служба геології та надр', 'Агентство водних ресурсів', 'Екологічна інспекція'],
+  you:'Відкрити бізнес, права споживача, ціни, праця, екологія в твоєму місті.'},
+ {id:'menergy', photo:'shmyhal', head:'Денис Шмигаль', role:'Перший віце-прем\'єр-міністр', ab:'Міненерго', n:'Енергетика', full:'Міністерство енергетики', by:'Прем\'єр',
+  b:['Формує політику в електроенергетиці, нафтогазовому й вугільному комплексах, ядерній галузі', 'Відповідає за ефективне використання енергоресурсів, енергозбереження й відновлювані джерела', 'Формує баланс електроенергії об\'єднаної енергосистеми', 'Здійснює нагляд у сфері електро- й теплопостачання'],
+  sub:['Інспекція енергетичного нагляду', 'Агентство з управління зоною відчуження'],
+  you:'Світло, тепло й графіки відключень.'},
+ {id:'myouth', photo:'bidnyi', head:'Матвій Бідний', role:'', ab:'Мінмолодьспорт', n:'Молодь і спорт', full:'Міністерство молоді та спорту', by:'Прем\'єр',
+  b:['Формує молодіжну політику та політику у сфері фізичної культури й спорту', 'Утверджує українську національну та громадянську ідентичність у молодіжній сфері', 'Підтримує волонтерство: Національна волонтерська платформа, сертифікати волонтерської діяльності', 'Проводить конкурси проєктів молодіжних громадських організацій'],
+  you:'Конкурси для молодіжних ГО, волонтерські сертифікати, програми для молоді.'},
+ {id:'mculture', photo:'berezhna', head:'Тетяна Бережна', role:'Віце-прем\'єр-міністр з гуманітарної політики', ab:'Мінкульт', n:'Культура', full:'Міністерство культури', by:'Прем\'єр',
+  b:['Формує політику в культурі й мистецтві', 'Відповідає за охорону культурної спадщини, Музейний фонд і бібліотечну справу'],
+  sub:['Агентство мистецтв і мистецької освіти', 'Агентство з питань кіно'],
+  you:'Музеї, бібліотеки й культурна спадщина у твоєму місті.'},
+ {id:'mdef', photo:'khmara', head:'Євгеній Хмара', role:'', ab:'Міноборони', n:'Оборона', full:'Міністерство оборони', by:'Президент',
+  b:['Формує оборонну політику: оборонне планування, військова кадрова й військово-технічна політика, оборонна промисловість', 'Здійснює військово-політичне й адміністративне керівництво Збройними Силами', 'Головний орган оборонних закупівель і державний замовник у сфері оборони', 'Координує військовий облік і спрямовує ТЦК та СП. Дані можна перевірити в «Резерв+»'],
+  sub:['Збройні Сили', 'Держспецтрансслужба', 'Космічне агентство'],
+  you:'Військовий облік, ТЦК і дані в «Резерв+».'},
+ {id:'mon', photo:'butenko', head:'Андрій Бутенко', role:'', ab:'МОН', n:'Освіта і наука', full:'Міністерство освіти і науки', by:'Прем\'єр',
+  b:['Формує політику в освіті й науці: школи, коледжі, університети', 'Затверджує стандарти освіти й правила вступу', 'Затвердив порядок, за яким вишам можна визнати результати неформального навчання (наказ № 130 від 08.02.2022)', 'Підтримує науку: гранти, програми'],
+  sub:['Служба якості освіти', 'Комісія зі стандартів державної мови'],
+  you:'Університет може визнати те, чого ти навчився поза ним, за порядком МОН. Визнання добровільне.'},
+ {id:'mhealth', photo:'liashko', head:'Віктор Ляшко', role:'', ab:'МОЗ', n:'Охорона здоров\'я', full:'Міністерство охорони здоров\'я', by:'Прем\'єр',
+  b:['Формує політику охорони здоров\'я: лікарні, ліки, профілактика', 'Відповідає за державні фінансові гарантії медичної допомоги: оплачує їх Нацслужба здоров\'я', 'Розвиває електронну систему охорони здоров\'я', 'Психосоціальна підтримка входить до програми медичних гарантій з 2025 року'],
+  sub:['Нацслужба здоров\'я', 'Українське фармацевтичне агентство'],
+  you:'Декларація з сімейним лікарем, безоплатні послуги, реабілітація.'},
+ {id:'msocial', photo:'uliutin', head:'Денис Улютін', role:'', ab:'Мінсоцполітики', n:'Соцполітика, сім\'я, єдність', full:'Міністерство соціальної політики, сім\'ї та єдності', by:'Прем\'єр',
+  b:['Формує політику соціального захисту, соціальних послуг і соціального страхування', 'Відповідає за пенсійну політику й підтримку людей з інвалідністю', 'Захищає права дітей, підтримує сім\'ї, протидіє домашньому насильству', 'Єдність: політика щодо українців за кордоном, їх повернення й інтеграція'],
+  sub:['Нацсоцслужба', 'Пенсійний фонд', 'Служба у справах дітей'],
+  you:'Соціальні виплати, допомога сім\'ям, пенсії.'},
+ {id:'mvet', photo:'kim', head:'Віталій Кім', role:'', ab:'Мінветеранів', n:'Ветерани', full:'Міністерство у справах ветеранів', by:'Прем\'єр',
+  b:['Формує політику соціального захисту ветеранів війни та членів їхніх сімей', 'Організовує роботу зі статусом учасника бойових дій', 'Психологічна реабілітація, адаптація, зайнятість, житло', 'Ветеранські простори, довічні стипендії, вшанування пам\'яті'],
+  you:'Ти або близькі повертаєтесь із війни — сюди по статус і підтримку.'},
+ {id:'mfin', photo:'marchenko', head:'Сергій Марченко', role:'', ab:'Мінфін', n:'Фінанси', full:'Міністерство фінансів', by:'Прем\'єр',
+  b:['Готує проєкт держбюджету й слідкує за його виконанням', 'Формує податкову й митну політику (ДПС, Митна служба)', 'Керує державним боргом, Казначейство проводить платежі', 'Працює з міжнародними партнерами щодо позик і допомоги'],
+  sub:['Податкова', 'Митна', 'Казначейство', 'Аудиторська служба', 'Фінансовий моніторинг', 'Агентство з управління держборгом'],
+  you:'Податки з першої зарплати й те, скільки грошей держава виділяє на твої сфери.'},
+ {id:'mjust', photo:'maslov', head:'Денис Маслов', role:'', ab:'Мін\'юст', n:'Юстиція', full:'Міністерство юстиції', by:'Прем\'єр',
+  b:['Формує правову політику, політику з банкрутства та нотаріату', 'Державні реєстри: актів цивільного стану, нерухомості, юросіб, ФОП, громадських формувань', 'Примусове виконання рішень, виконання покарань і пробація, безоплатна правнича допомога', 'Захищає інтереси України в ЄСПЛ'],
+  sub:['Державна архівна служба'],
+  you:'Зареєструвати ГО, отримати свідоцтво про шлюб, безоплатний юрист.'}
+];
+
+add('ministries', 0, 2, 'blue',
+ H('Виконавча влада · Міністерства', '17 міністерств', {t: 'Кожне міністерство відповідає за свою сферу державної політики', top: 196}) +
+ '<div class="area tall" style="top:250px"><div class="g g4" style="gap:16px">' +
+ MIN.map(function (m) { return '<button class="card" data-go="' + m.id + '" style="padding:14px 20px"><div class="ct" style="font-size:' + (m.ab.length > 12 ? 30 : 34) + 'px">' + m.ab + '</div><div class="cs" style="margin-top:6px">' + m.n + '</div></button>'; }).join('') +
+ '</div></div>');
+link('kabmin', 'ministries');
+MIN.forEach(function (m, i) {
+  var x = (i % 5) - 2, y = 3 + Math.floor(i / 5);
+  var by = m.by === 'Президент' ? 'за поданням Президента' : 'за поданням Прем\'єр-міністра';
+  var bl = m.b.join('').length, cls = bl <= 180 ? 'f46' : bl <= 260 ? 'f40' : bl <= 330 ? 'f36' : 'mid';
+  add(m.id, x, y, 'white',
+   H('Міністерство ' + (i + 1) + ' з 17', m.full).replace('class="title"', 'class="title" style="font-size:64px"') +
+   '<div class="area" style="top:252px"><div style="display:grid;grid-template-columns:440px 1fr;gap:56px;height:100%">' +
+   '<div style="display:flex;flex-direction:column;gap:18px">' + PHP(m.photo, 'xl') +
+     '<div><div class="lbl" style="margin-bottom:6px">Очолює міністр</div><div class="ct" style="font-size:38px">' + m.head + '</div>' +
+     (m.role ? '<div class="cs" style="margin-top:6px;font-size:24px">' + m.role + '</div>' : '') +
+     '<div class="cs" style="margin-top:8px;font-size:22px">Призначає Верховна Рада ' + by + '</div></div></div>' +
+   '<div style="display:flex;flex-direction:column;height:100%"><div><div class="lbl">Чим займається</div>' + UL(m.b, cls) +
+   (m.sub ? '<div class="lbl" style="margin-top:14px">Спрямовує</div><p class="t" style="font-size:' + (m.sub.join(' · ').length > 110 ? 23 : 28) + 'px">' + m.sub.join(' · ') + '</p>' : '') + '</div>' +
+   '<div style="margin-top:auto"><div class="card y" style="padding:24px 30px"><div class="lbl" style="color:var(--blue)">Де ти це відчуєш</div><p class="t" style="font-size:' + (m.you.length > 75 ? 32 : 38) + 'px">' + m.you + '</p></div>' +
+   '<div style="margin-top:14px;width:520px">' + GO('ministries', 'Усі міністерства') + '</div></div></div>' +
+   '</div></div>');
+  link('ministries', m.id);
+});
+
+/* ---- Служби, агентства ---- */
+var AG = [
+ ['Служби · 23', ['З етнополітики та свободи совісті', 'Митна', 'Податкова', 'Аудиторська', 'Національна соціальна сервісна', 'У справах дітей', 'Авіаційна', 'Архівна', 'Казначейська', 'Міграційна', 'Морського й внутрішнього водного транспорту', 'З безпеки на транспорті', 'З безпечності харчових продуктів і захисту споживачів', 'З питань геодезії, картографії та кадастру', 'Геології та надр', 'З питань праці', 'Статистики', 'З надзвичайних ситуацій', 'Фінансового моніторингу', 'Експортного контролю', 'Регуляторна', 'Якості освіти', 'Національна служба здоров\'я']],
+ ['Агентства · 17', ['ПлейСіті', 'З енергоефективності та енергозбереження', 'Розвитку туризму', 'З управління державним боргом', 'З питань мистецтв та мистецької освіти', 'Відновлення та розвитку інфраструктури', 'Водних ресурсів', 'Лісових ресурсів', 'З управління резервами', 'З розвитку меліорації, рибного господарства та продовольчих програм', 'З питань кіно', 'З управління зоною відчуження', 'Космічне', 'Розшуку й управління активами від корупційних злочинів (АРМА)', 'З питань державної служби', 'З питань запобігання корупції (НАЗК)', 'Українське фармацевтичне']],
+ ['Інспекції · 4', ['Екологічна', 'Архітектури та містобудування', 'Ядерного регулювання', 'Енергетичного нагляду']],
+ ['Комісії · 3', ['Регулювання енергетики та комунальних послуг', 'Регулювання електронних комунікацій, радіочастот і пошти', 'Зі стандартів державної мови']],
+ ['Бюро та інші · 10', ['Національне антикорупційне бюро (НАБУ)', 'Бюро економічної безпеки', 'Пенсійний фонд', 'Адміністрація Держспецзв\'язку', 'Держкомтелерадіо', 'Антимонопольний комітет', 'Адміністрація Прикордонної служби', 'Національна поліція', 'Інститут національної пам\'яті', 'Фонд державного майна']]
+];
+add('agencies', 1, 2, 'blue',
+ H('Виконавча влада · Центральні органи', 'Служби, агентства, інспекції') +
+ '<p class="sub" style="top:188px;font-size:26px">Усі 57 органів, які ще входять до виконавчої влади, крім міністерств. Спрямовує їх Кабмін, часто через профільного міністра</p>' +
+ '<div class="area" style="top:270px;bottom:85px"><div class="agencies">' +
+ (function () { var ai = 0; return AG.map(function (g) { return '<div class="grp"><div class="gh">' + g[0] + '</div>' + g[1].map(function (n) { return '<div class="i agi" data-a="' + (ai++) + '">' + n + '</div>'; }).join('') + '</div>'; }).join(''); })() +
+ '</div></div>');
+link('kabmin', 'agencies');
+
+
+/* ---- Керівники служб і агентств ---- */
+var AGINFO = [
+ ['Державна служба України з етнополітики та свободи совісті', 'dess.gov.ua', 'Віктор Єленський'],
+ ['Державна митна служба України', 'customs.gov.ua', 'Орест Мандзій'],
+ ['Державна податкова служба України', 'tax.gov.ua', 'в.о. Юрій Конюшенко'],
+ ['Державна аудиторська служба України', 'dasu.gov.ua', null],
+ ['Національна соціальна сервісна служба України', 'nssu.gov.ua', null],
+ ['Державна служба України у справах дітей', 'сторінка на kmu.gov.ua/catalog', null],
+ ['Державна авіаційна служба України', 'avia.gov.ua', null],
+ ['Державна архівна служба України', 'archives.gov.ua', 'Анатолій Хромов'],
+ ['Державна казначейська служба України', 'treasury.gov.ua', 'Тетяна Слюз'],
+ ['Державна міграційна служба України', 'dmsu.gov.ua', 'Наталія Науменко'],
+ ['Державна служба морського і внутрішнього водного транспорту та судноплавства України', 'marad.gov.ua', null],
+ ['Державна служба України з безпеки на транспорті', 'dsbt.gov.ua', null],
+ ['Державна служба України з питань безпечності харчових продуктів та захисту споживачів', 'dpss.gov.ua', 'Сергій Ткачук'],
+ ['Державна служба України з питань геодезії, картографії та кадастру', 'land.gov.ua', 'Дмитро Макаренко'],
+ ['Державна служба геології та надр України', 'geo.gov.ua', null],
+ ['Державна служба України з питань праці', 'dsp.gov.ua', 'Ігор Дегнера'],
+ ['Державна служба статистики України', 'stat.gov.ua', null],
+ ['Державна служба України з надзвичайних ситуацій', 'dsns.gov.ua', null],
+ ['Державна служба фінансового моніторингу України', 'fiu.gov.ua', null],
+ ['Державна служба експортного контролю України', 'dsecu.gov.ua', null],
+ ['Державна регуляторна служба України', 'drs.gov.ua', 'Олексій Кучер'],
+ ['Державна служба якості освіти України', 'sqe.gov.ua', 'Руслан Гурак'],
+ ['Національна служба здоров\'я України', 'nszu.gov.ua', 'Наталія Гусак'],
+ ['Державне агентство України ПлейСіті', 'playcity.gov.ua', null],
+ ['Державне агентство з енергоефективності та енергозбереження України', 'saee.gov.ua', 'Ганна Замазєєва'],
+ ['Державне агентство розвитку туризму України', 'tourism.gov.ua', null],
+ ['Агентство з управління державним боргом України', 'сторінка на kmu.gov.ua/catalog', null],
+ ['Державне агентство України з питань мистецтв та мистецької освіти', 'arts.gov.ua', null],
+ ['Державне агентство відновлення та розвитку інфраструктури України', 'restoration.gov.ua', 'Іван Федоров'],
+ ['Державне агентство водних ресурсів України', 'davr.gov.ua', 'Ігор Гопчак'],
+ ['Державне агентство лісових ресурсів України', 'forest.gov.ua', null],
+ ['Державне агентство з управління резервами України', 'daur.gov.ua', null],
+ ['Державне агентство України з розвитку меліорації, рибного господарства та продовольчих програм', 'darg.gov.ua', null],
+ ['Державне агентство України з питань кіно', 'usfa.gov.ua', null],
+ ['Державне агентство України з управління зоною відчуження', 'dazv.gov.ua', null],
+ ['Державне космічне агентство України', 'nkau.gov.ua', null],
+ ['Національне агентство з питань виявлення, розшуку та управління активами (АРМА)', 'arma.gov.ua', null],
+ ['Національне агентство України з питань державної служби', 'nads.gov.ua', null],
+ ['Національне агентство з питань запобігання корупції', 'nazk.gov.ua', 'Віктор Павлущик'],
+ ['Українське фармацевтичне агентство', 'moz.gov.ua', 'Агентство утворено 2026 року, запрацює з 1 січня 2027. Керівника відбирає конкурсна комісія'],
+ ['Державна екологічна інспекція України', 'dei.gov.ua', null],
+ ['Державна інспекція архітектури та містобудування України', 'diam.gov.ua', null],
+ ['Державна інспекція ядерного регулювання України', 'snriu.gov.ua', null],
+ ['Державна інспекція енергетичного нагляду України', 'sies.gov.ua', 'в.о. Анатолій Замулко'],
+ ['Національна комісія, що здійснює державне регулювання у сферах енергетики та комунальних послуг', 'nerc.gov.ua', 'Руслан Слободян'],
+ ['Національна комісія, що здійснює державне регулювання у сферах електронних комунікацій, радіочастотного спектра та надання послуг поштового зв\'язку', 'nkek.gov.ua', null],
+ ['Національна комісія зі стандартів державної мови', 'mova.gov.ua', null],
+ ['Національне антикорупційне бюро України', 'nabu.gov.ua', 'Семен Кривонос'],
+ ['Бюро економічної безпеки України', 'esbu.gov.ua', 'Олександр Цивінський'],
+ ['Пенсійний фонд України', 'pfu.gov.ua', null],
+ ['Адміністрація Державної служби спеціального зв\'язку та захисту інформації України', 'cip.gov.ua', 'Олександр Потій'],
+ ['Державний комітет телебачення і радіомовлення України', 'comin.gov.ua', 'Олег Наливайко'],
+ ['Антимонопольний комітет України', 'amcu.gov.ua', 'Павло Кириленко'],
+ ['Адміністрація Державної прикордонної служби України', 'dpsu.gov.ua', 'в.о. Вадим Ченчик'],
+ ['Національна поліція України', 'npu.gov.ua', 'Максим Цуцкірідзе'],
+ ['Український інститут національної пам\'яті', 'uinp.gov.ua', 'Олександр Алфьоров'],
+ ['Фонд державного майна України', 'spfu.gov.ua', 'Дмитро Наталуха']
+];
+
+/* ---- Місцева влада ---- */
+add('local', -1, 1, 'white',
+ '<div style="position:absolute;right:96px;top:70px;width:380px">' + GO('cities', 'Приклади: міста', '', 'y') + '</div>' +
+ H('Місцева влада', 'Громада, район, область', {t: 'Ради обирають жителі, адміністрації призначає держава. Понад 1 400 громад і 136 районів', top: 196}) +
+ '<div class="area loc" style="top:270px"><div style="display:grid;grid-template-columns:220px 1fr 1fr;gap:12px 24px;align-items:stretch">' +
+ '<div></div><div class="lbl" style="margin:0;font-size:28px">Місцеве самоврядування<br><span style="font-size:22px">обирають жителі</span></div><div class="lbl" style="margin:0;font-size:28px">Державна влада на місцях<br><span style="font-size:22px">призначає Президент за поданням Кабміну</span></div>' +
+ '<div class="ct" style="align-self:center">Громада</div>' + GO('localcouncil', 'Сільська, селищна, міська рада', 'і голова громади') + CARD('Окремої державної адміністрації немає', 'У воєнний час можуть діяти військові адміністрації громад', 'line y') +
+ '<div class="ct" style="align-self:center">Район</div>' + GO('localdistrict', 'Районна рада', 'спільні інтереси громад району') + GO('localgov', 'Районна державна адміністрація', 'РДА · у воєнний час РВА') +
+ '<div class="ct" style="align-self:center">Область</div>' + GO('localdistrict', 'Обласна рада', 'спільні інтереси громад області') + GO('localgov', 'Обласна державна адміністрація', 'ОДА · у воєнний час ОВА') +
+ '<div class="ct" style="align-self:center">Особливі</div><div style="grid-column:span 2">' + GO('special', 'Київ, Севастополь, Крим', 'особливий статус і окупація') + '</div>' +
+ '</div><div style="margin-top:14px">' + MODE('Ради й голів обирають жителі. Адміністрації: ОДА й РДА', 'Вибори не проводять. Адміністрації стали військовими: ОВА й РВА. У ряді громад діють військові адміністрації громад') + '</div></div>');
+link('hub', 'local'); link('kabmin', 'local');
+
+add('localcouncil', -2, 1, 'blue',
+ H('Місцева влада · Громада', 'Сільська, селищна, міська рада') +
+ '<div class="area" style="top:230px"><div class="g g3">' +
+ '<div class="col"><div class="lbl">Хто це</div>' + UL(['Депутатів обирають жителі громади на 5 років', 'Голову громади обирають жителі напряму', 'Голова веде засідання ради й очолює виконавчий комітет: це виконавчий орган ради, де працюють заступники й керівники відділів, депутатів там немає (крім секретаря ради)']) + '</div>' +
+ '<div class="col"><div class="lbl">Що вирішує</div>' + UL(['Бюджет громади й місцеві податки', 'Комунальне майно: школи, садочки, транспорт, комунальні підприємства', 'Програми розвитку громади', 'Місцеві референдуми']) + '</div>' +
+ '<div class="col"><div class="lbl">Що це дає тобі</div>' + '<div class="card y" style="padding:22px 26px"><div style="font-size:28px;line-height:1.1">Приміщення для проєкту, фінансування через бюджет участі, місцева петиція, громадські слухання</div></div>' +
+   '<div style="margin-top:18px">' + GO('local', 'До карти місцевої влади') + '</div></div>' +
+ '</div><div class="flow" style="margin-top:22px">' +
+ CARD('1. Проєкт рішення', 'Його готують виконавчі органи й депутати') + '<div class="ln"></div>' +
+ CARD('2. Постійна комісія', 'З числа депутатів. Розглядає проєкт і дає висновок') + '<div class="ln"></div>' +
+ CARD('3. Сесія ради', 'Депутати голосують. Потрібна більшість від складу ради') + '<div class="ln"></div>' +
+ CARD('4. Виконавчий комітет', 'Виконує рішення ради. Рішення підписує голова') +
+ '</div><div style="margin-top:20px">' + MODE('Раду й голову обирають жителі на 5 років', 'Вибори не проводять. У ряді громад створено військові адміністрації') + '</div></div>');
+link('local', 'localcouncil');
+
+add('localdistrict', -2, 2, 'white',
+ H('Місцева влада · Район і область', 'Районні й обласні ради') +
+ '<div class="area" style="top:230px"><div class="g g3">' +
+ '<div class="col"><div class="lbl">Хто це</div>' + ULM(['Представляють спільні інтереси громад району чи області', 'Депутатів обирають жителі району чи області на 5 років', 'Голову ради обирає сама рада']) + '</div>' +
+ '<div class="col"><div class="lbl">Що вирішують</div>' + ULM(['Програми розвитку району чи області', 'Районний і обласний бюджет (гроші з державного бюджету та власні)', 'Спільну власність громад']) + '</div>' +
+ '<div class="col"><div class="lbl">Як взаємодіють з державою</div>' + ULM(['Державна адміністрація звітує перед радою за ті повноваження, які рада їй делегувала', 'Рада може висловити недовіру голові адміністрації, а рішення ухвалює Президент']) +
+   '<div style="margin-top:12px">' + GO('localgov', 'Державні адміністрації') + '</div></div>' +
+ '</div></div>');
+link('local', 'localdistrict');
+
+add('localgov', -1, 2, 'blue',
+ H('Місцева влада · Державні адміністрації', 'ОДА, РДА, ОВА, РВА') +
+ '<div class="area" style="top:230px"><div class="g g2">' +
+ '<div><div class="lbl">Що це</div>' + UL(['Здійснюють виконавчу владу в областях і районах', 'Голів призначає Президент за поданням Кабміну', 'Голова відповідальний перед Президентом і Кабміном, підзвітний органам виконавчої влади вищого рівня', 'Виконують закони й рішення уряду, відповідають за програми розвитку, безпеку, евакуацію, допомогу']) + '</div>' +
+ '<div><div class="lbl">Рада чи адміністрація</div><table class="tb sm"><tr><th></th><th>Рада</th><th>Адміністрація</th></tr>' +
+  '<tr><td>Хто керує</td><td>Обрані жителями</td><td>Призначає Президент</td></tr>' +
+  '<tr><td>Кому звітує</td><td>Жителям</td><td>Президенту, Кабміну, вищим органам</td></tr>' +
+  '<tr><td>Що вирішує</td><td>Місцеві питання</td><td>Виконує закони й рішення держави</td></tr>' +
+  '<tr><td>Рівні</td><td>Громада, район, область</td><td>Район, область</td></tr></table>' +
+  '<div style="margin-top:16px">' + MODE('Адміністрація виконує закони й рішення уряду', 'ОВА й РВА додатково відповідають за безпеку, правопорядок, цивільний захист. Масові заходи можна обмежувати за законом про воєнний стан', true) + '</div><div style="margin-top:14px">' + GO('localdistrict', 'Районні й обласні ради') + '</div></div>' +
+ '</div></div>');
+link('local', 'localgov');
+
+/* ---- Суди ---- */
+add('courts', 1, 0, 'white',
+ H('Судова влада', 'Суди', {t: 'Справа проходить кілька рівнів: перша інстанція, апеляція, касація', top: 196}) +
+ '<div class="area crt" style="top:270px"><div style="display:grid;grid-template-columns:1260px 1fr;gap:30px">' +
+ '<div class="mobonly">' + [['Загальні суди','цивільні й кримінальні справи',['Місцеві загальні суди','Апеляційні суди','Верховний Суд']],['Адміністративні','спори з владою',['Окружні адміністративні суди','Апеляційні адмінсуди','Верховний Суд']],['Господарські','спори бізнесу',['Господарські суди областей','Апеляційні господарські суди','Верховний Суд']],['Спеціалізовані','корупція вищих посадовців та інтелектуальна власність',['ВАКС · Суд з питань інтелектуальної власності','Апеляційні палати цих судів','Верховний Суд']]].map(function (g) { return '<div class="cg3"><h4>' + g[0] + '</h4><div class="sb">' + g[1] + '</div>' + ['Перша інстанція','Апеляція','Касація'].map(function (n, i) { return '<div class="st"><b>' + n + '</b><span>' + g[2][i] + '</span></div>'; }).join('') + '</div>'; }).join('') + '</div>' +
+   '<div class="mx" style="display:grid;grid-template-columns:170px repeat(4,1fr);gap:18px 14px;align-items:stretch">' +
+   '<div></div><div class="lbl" style="margin:0;font-size:25px">Загальні<br><span style="font-size:21px">цивільні й кримінальні</span></div><div class="lbl" style="margin:0;font-size:25px">Адміністративні<br><span style="font-size:21px">спори з владою</span></div><div class="lbl" style="margin:0;font-size:25px">Господарські<br><span style="font-size:21px">спори бізнесу</span></div><div class="lbl" style="margin:0;font-size:25px">Спеціалізовані</div>' +
+   '<div class="ct" style="align-self:center;font-size:24px">Перша інстанція</div>' + ['Місцеві загальні суди', 'Окружні адміністративні суди', 'Господарські суди областей', 'ВАКС · Суд з питань інтелектуальної власності'].map(function (t) { return '<div class="card" style="padding:14px 16px"><div class="cs" style="margin:0;font-size:27px">' + t + '</div></div>'; }).join('') +
+   '<div class="ct" style="align-self:center;font-size:24px">Апеляція</div>' + ['Апеляційні суди', 'Апеляційні адмінсуди', 'Апеляційні господарські суди', 'Апеляційні палати цих судів'].map(function (t) { return '<div class="card" style="padding:14px 16px"><div class="cs" style="margin:0;font-size:27px">' + t + '</div></div>'; }).join('') +
+   '<div class="ct" style="align-self:center;font-size:24px">Касація</div><div class="card y" style="grid-column:2 / span 4;padding:14px 18px"><div class="ct" style="font-size:28px">Верховний Суд</div><div class="cs" style="margin:4px 0 0">Голова: Станіслав Кравченко. Касаційні суди: цивільний, кримінальний, адміністративний, господарський. Велика Палата вирішує виняткові правові проблеми</div></div>' +
+ '</div>' +
+ '<div style="display:grid;gap:16px;align-content:start">' + GO('ksu', 'Конституційний Суд', 'окремо від системи судів') + CARD('Хто призначає суддів', 'ВККС оцінює кандидатів, Вища рада правосуддя (21 член) вносить подання, Президент призначає') + GO('courtpath', 'Шлях людини в суді', '', 'y') + '</div>' +
+ '</div></div>');
+link('hub', 'courts');
+
+add('courtpath', 2, 0, 'blue',
+ H('Судова влада · Шлях людини', 'Куди йти, якщо потрібен суд') +
+ '<div class="area" style="top:230px;bottom:85px">' +
+ '<div style="display:grid;grid-template-columns:400px repeat(3,1fr);gap:14px 18px;align-items:stretch">' +
+ '<div></div><div class="lbl" style="margin:0">Перша інстанція</div><div class="lbl" style="margin:0">Апеляція</div><div class="lbl" style="margin:0">Касація</div>' +
+ [['Цивільна справа', 'борг, оренда, спадщина, аліменти', 'Місцевий загальний суд', 'Апеляційний суд', 'Верховний Суд · цивільний касаційний суд'],
+  ['Адміністративна', 'спір із владою: відмова, штраф, публічна інформація', 'Окружний адміністративний суд', 'Апеляційний адмінсуд', 'Верховний Суд · адміністративний касаційний суд'],
+  ['Господарська', 'спір бізнесів, договір', 'Господарський суд області', 'Апеляційний господарський суд', 'Верховний Суд · господарський касаційний суд'],
+  ['Кримінальна', 'слідчий і прокурор передають справу до суду', 'Місцевий суд (корупція — ВАКС)', 'Апеляційний суд (палата ВАКС)', 'Верховний Суд · кримінальний касаційний суд']].map(function (r) {
+    return '<div class="card y" style="padding:14px 20px"><div class="ct" style="font-size:28px">' + r[0] + '</div><div class="cs" style="margin-top:4px;font-size:22px">' + r[1] + '</div></div>' +
+      [r[2], r[3], r[4]].map(function (t) { return '<div class="card" style="padding:14px 18px;display:flex;align-items:center"><div class="cs" style="margin:0;font-size:25px">' + t + '</div></div>'; }).join('');
+  }).join('') +
+ '</div>' +
+ '<div class="g g2" style="margin-top:26px">' +
+ GO('ksu', 'Конституційний Суд', 'Якщо закон, який застосували в твоїй справі, порушує права: конституційна скарга протягом 3 місяців після остаточного рішення') +
+ CARD('Європейський суд з прав людини', 'Коли внутрішні суди закінчились, а Конвенцію порушено: заява протягом 4 місяців після остаточного рішення') + '</div></div>');
+link('courts', 'courtpath');
+
+add('ksu', 2, 1, 'white',
+ H('Судова влада · КСУ', 'Конституційний Суд', {t: 'Перевіряє, чи закони відповідають Конституції', top: 196}) +
+ '<div class="area"><div class="g g3">' +
+ '<div class="col"><div class="lbl">Хто там</div>' + UL(['18 суддів', 'По 6 призначають Президент, Верховна Рада і з\'їзд суддів', 'Кандидатів відбирають на конкурсі', 'Суддя: від 40 років, юридична освіта, стаж у праві щонайменше 15 років']) + '</div>' +
+ '<div class="col"><div class="lbl">Що робить</div>' + UL(['Перевіряє закони й інші акти на відповідність Конституції', 'Офіційно тлумачить Конституцію', 'Розглядає конституційні скарги людей на закони', 'Неконституційний акт втрачає чинність']) + '</div>' +
+ '<div class="col"><div class="lbl">Зв\'язки</div><div style="display:grid;gap:14px">' + GO('rada', 'Верховна Рада') + GO('president', 'Президент') + GO('courts', 'Суди') + '</div></div>' +
+ '</div><div class="lbl" style="margin:26px 0 10px">Хто може звернутися</div><div class="g g3" style="gap:20px">' +
+ '<div class="card" style="padding:20px 26px"><div class="ct" style="font-size:27px">Закон чи інший акт</div><div class="cs" style="font-size:24px">Закон і акти Ради, указ Президента, постанова Кабміну, акти Верховної Ради Криму. Подання вносять Президент, щонайменше 45 депутатів, Верховний Суд, Уповноважений Ради з прав людини або Верховна Рада Криму</div></div>' +
+ '<div class="card y" style="padding:20px 26px"><div class="ct" style="font-size:27px">Людина</div><div class="cs" style="font-size:24px">Може подати конституційну скаргу лише на закон. Його має застосувати суд у її справі, а всі інші засоби захисту вже вичерпано</div></div>' +
+ '<div class="card" style="padding:20px 26px"><div class="ct" style="font-size:27px">Указ чи постанова зачепили тебе</div><div class="cs" style="font-size:24px">До Конституційного Суду напряму не дійти. Скаржишся в адміністративний суд на незаконний акт</div></div>' +
+ '</div></div>');
+link('courts', 'ksu');
+
+/* ---- Безпека і оборона ---- */
+var NMI = function (who) { return who ? '<div class="nm">' + (who[0] ? '<span class="r">' + who[0] + '</span>' : '') + '<span class="n">' + who[1] + '</span></div>' : ''; };
+var EMB = function (k) { return '<div class="emb"><img src="assets/logos/forces/n/' + k + '.png" alt=""></div>'; };
+var SEC = function (t, sx, keys, cls, btn, who, go, emb) {
+  keys = keys || [];
+  var ph = keys.length ? '<div class="rp">' + keys.map(function (k) { return PHS(k, ''); }).join('') + '</div>' : (emb ? '<div class="rp">' + EMB(emb) + '</div>' : '');
+  var inner = ph + '<div class="rt"><div class="ct" style="font-size:24px;margin-bottom:3px">' + t + '</div>' + NMI(who) + '<div class="cs" style="font-size:21px;margin-top:0">' + sx + '</div></div>';
+  if (go) return '<button class="card row go ' + (cls || '') + '" data-go="' + go + '">' + inner + '</button>';
+  return '<div class="card row ' + (cls || '') + '">' + inner + '</div>';
+};
+add('security', 1, 1, 'blue',
+ '<div style="position:absolute;right:96px;top:70px;width:420px">' + GO('forces', 'Структура сектору', '', 'y') + '</div>' +
+ H('Безпека і оборона', 'Хто захищає країну', {t: 'Це не гілка влади. Одні служби підпорядковані Президенту, інші спрямовує уряд через МВС', top: 190}) +
+ '<div class="area" style="top:262px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">' +
+ '<div style="display:flex;flex-direction:column;gap:9px;height:690px"><div class="lbl">Під Президентом і Міноборони</div>' +
+ SEC('РНБО', 'Координує органи безпеки й оборони. Очолює Президент', ['iklymenko'], '', '', ['Секретар', 'Ігор Клименко']) +
+ SEC('Збройні Сили', 'Верховний Головнокомандувач — Президент', ['drapatyi'], 'y', '', ['Головнокомандувач', 'Михайло Драпатий'], 'zsu') +
+ SEC('СБУ', 'Контррозвідка й боротьба з тероризмом', ['poklad'], '', '', ['В.о. голови', 'Олександр Поклад']) +
+ SEC('Служба зовнішньої розвідки', 'Розвідка за кордоном', ['umerov'], '', '', ['Голова', 'Рустем Умєров']) +
+ SEC('ГУР Міноборони', 'Військова розвідка', ['ivashchenko'], '', '', ['Начальник', 'Олег Іващенко']) +
+ '</div>' +
+ '<div style="display:flex;flex-direction:column;gap:9px;height:690px"><div class="lbl">Спрямовує Кабмін через МВС</div>' +
+ SEC('Нацгвардія', 'Військо з правоохоронними функціями', ['pivnenko'], '', '', ['Командувач', 'Олександр Півненко']) +
+ SEC('Прикордонна служба', 'Охорона кордону', ['chenchyk'], '', '', ['Т.в.о. голови', 'Вадим Ченчик']) +
+ SEC('ДСНС', 'Рятувальники й цивільний захист', ['danyk'], '', '', ['Голова', 'Андрій Даник']) +
+ SEC('Національна поліція', 'Порядок, патруль, розслідування', ['tsutskiridze'], '', '', ['Голова', 'Максим Цуцкірідзе']) +
+ '</div></div></div>');
+link('hub', 'security');
+
+
+/* ---- Структура сектору безпеки й оборони ---- */
+var FT = function (f) { return '<div class="card" style="padding:12px 8px;text-align:center"><img src="assets/logos/forces/n/' + f[0] + '.png" alt="" style="width:104px;height:104px;object-fit:contain;display:block;margin:0 auto 8px" onerror="this.style.visibility=\'hidden\'"><div class="ct" style="font-size:19px;line-height:1.05">' + f[1] + '</div></div>'; };
+var FL = function (t, span) { return '<div class="lbl" style="grid-column:span ' + span + ';margin-top:6px">' + t + '</div>'; };
+add('forces', 4, 2, 'blue',
+ H('Безпека і оборона', 'Хто кому підпорядкований', {t: 'Сектор безпеки й оборони складається з 18 структур. Збройні Сили — лише одна з частин', top: 190}) +
+ '<div class="area" style="top:262px"><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px">' +
+ FL('Збройні Сили України · Верховний Головнокомандувач — Президент', 7) +
+ [['zsu', 'Збройні Сили'], ['sv', 'Сухопутні війська'], ['ps', 'Повітряні сили'], ['vms', 'Військово-Морські Сили'], ['dshv', 'Десантно-штурмові війська'], ['sso', 'Сили спеціальних операцій'], ['sbs', 'Сили безпілотних систем'], ['pidtr', 'Сили підтримки'], ['logist', 'Сили логістики'], ['med', 'Медичні сили'], ['tro', 'Сили територіальної оборони']].map(FT).join('') +
+ '<div style="grid-column:span 2;display:flex"><button class="card y go" data-go="zsu" style="width:100%;text-align:left;padding:18px 24px"><div class="ct" style="font-size:28px">Докладніше про ЗСУ</div><div class="cs" style="font-size:22px">Види, роди військ і командування</div></button></div>' +
+ '<div style="display:flex"><button class="card go" data-go="security" style="width:100%;text-align:left;padding:18px 20px"><div class="ct" style="font-size:28px">До служб</div><div class="cs" style="font-size:22px">Хто їх очолює</div></button></div>' +
+ FL('Підпорядковані Президенту', 2) + FL('Міноборони', 1) + FL('Спрямовує Кабмін через МВС', 4) +
+ [['sbu', 'СБУ'], ['szr', 'Зовнішня розвідка'], ['gur', 'ГУР'], ['ngu', 'Національна гвардія'], ['dpsu', 'Прикордонна служба'], ['dsns', 'ДСНС'], ['np', 'Національна поліція']].map(FT).join('') +
+ '</div></div>');
+link('security', 'forces'); link('zsu', 'forces');
+
+/* ---- Збройні Сили: роди військ ---- */
+var BR = function (c) {
+  return '<div class="card" style="padding:12px 18px;display:flex;gap:16px;align-items:center;min-height:122px"><img src="assets/logos/forces/n/' + c[2] + '.png" alt="" style="width:68px;height:68px;object-fit:contain;flex:none"><div><div class="ct" style="font-size:25px">' + c[0] + '</div><div class="cs" style="font-size:22px;margin-top:4px">' + c[1] + '</div></div></div>';
+};
+add('zsu', 4, 1, 'white',
+ H('Безпека і оборона · ЗСУ', 'З чого складаються Збройні Сили', {t: 'Командує Головнокомандувач, планує Генеральний штаб. Є три види військ і кілька окремих родів', top: 190}) +
+ '<div class="area" style="top:262px">' +
+ '<div class="g g3" style="gap:14px">' +
+ SEC('Верховний Головнокомандувач', 'Президент України', ['zelensky'], 'y', '', ['', 'Володимир Зеленський']) +
+ SEC('Головнокомандувач ЗСУ', 'Керує військами в операціях', ['drapatyi'], '', '', ['', 'Михайло Драпатий']) +
+ SEC('Генеральний штаб', 'Начальник планує оборону', ['skybiuk'], '', '', ['', 'Ігор Скибюк']) +
+ '</div>' +
+ '<div class="lbl" style="margin:16px 0 8px">Три види</div><div class="g g3" style="gap:14px">' +
+ [['Сухопутні війська', 'Піхота, танки, артилерія. Командувач Святослав Заїць', 'sv'],
+  ['Повітряні сили', 'Авіація й протиповітряна оборона', 'ps'],
+  ['Військово-Морські Сили', 'Флот, морська піхота, берегова оборона', 'vms']
+ ].map(BR).join('') +
+ '</div>' +
+ '<div class="lbl" style="margin:16px 0 8px">Окремі роди військ і сили</div><div class="g g3" style="gap:14px">' +
+ [['Десантно-штурмові війська', 'Швидкі штурмові операції', 'dshv'],
+  ['Сили спеціальних операцій', 'Розвідка й складні завдання в тилу ворога', 'sso'],
+  ['Сили безпілотних систем', 'Дрони: розвідка й ураження', 'sbs'],
+  ['Сили підтримки', 'Інженери, зв\'язок, РЕБ', 'pidtr'],
+  ['Сили логістики', 'Постачання, транспорт, ремонт', 'logist'],
+  ['Медичні сили', 'Евакуація й лікування поранених', 'med'],
+  ['Сили територіальної оборони', 'Оборона регіонів, охорона об\'єктів', 'tro']
+ ].map(BR).join('') +
+ '<button class="card y go" data-go="forces" style="padding:12px 18px;text-align:left;min-height:122px"><div class="ct" style="font-size:25px">Усі структури сектору</div><div class="cs" style="font-size:22px;margin-top:4px">ЗСУ — лише частина: ще СБУ, Нацгвардія, поліція</div></button>' +
+ '<div style="align-self:center">' + GO('security', 'До безпеки й оборони') + '</div>' +
+ '</div></div>');
+link('security', 'zsu');
+
+/* ---- Антикорупційна вертикаль ---- */
+add('anticor', 3, 1, 'white',
+ H('Антикорупційна вертикаль', 'Хто бореться з корупцією', {t: 'Це не гілка влади. НАЗК і НАБУ очолюють люди, яких призначає Кабмін, САП входить до прокуратури, а ВАКС — це суд', top: 196}) +
+ '<div class="area xl" style="top:290px"><div class="flow">' +
+ CARDP('НАЗК', 'Перевіряє декларації й конфлікт інтересів. Голову призначає Кабмін за конкурсом на 4 роки', ['pavlushchyk'], '', '', ['Голова', 'Віктор Павлущик']) + '<div class="ln"></div>' +
+ CARDP('НАБУ', 'Розслідує корупцію вищих посадовців. Директора призначає Кабмін за конкурсом на 7 років', ['kryvonos'], '', '', ['Директор', 'Семен Кривонос']) + '<div class="ln"></div>' +
+ CARDP('САП', 'Наглядає за слідством НАБУ й підтримує обвинувачення в суді', ['klymenko_sap'], '', '', ['Керівник', 'Олександр Клименко']) + '<div class="ln"></div>' +
+ CARDP('ВАКС', 'Розглядає ці справи й виносить вирок: перша інстанція й апеляційна палата', ['strogyi'], '', '', ['Голова з березня 2026', 'Ігор Строгий']) +
+ '</div><div class="g g3" style="margin-top:36px">' +
+ CARD('АРМА', 'Агентство розшуку й управління активами, одержаними від корупційних та інших злочинів') +
+ CARD('Що можеш ти', 'Відкрити декларації посадовців, повідомити про корупцію, прийти на відкрите засідання') + GO('carthagebg', 'Кейс «Карфаген»', 'справа, яка триває зараз', 'y') + '</div></div>');
+link('hub', 'anticor');
+
+/* ---- Прокуратура і розслідування ---- */
+add('law', 3, 0, 'blue',
+ H('Правоохоронна система', 'Прокуратура і розслідування', {t: 'Прокуратура — окрема система з Генпрокурором, а ДБР і поліція належать до виконавчої влади й підпорядковані Кабміну', top: 196}) +
+ '<div class="area xl" style="top:290px"><div class="flow" style="margin-bottom:32px">' +
+ CARD('Злочин', 'Заява чи виявлення') + '<div class="ln"></div>' +
+ CARD('Слідчий', 'Поліція, ДБР, БЕБ чи НАБУ') + '<div class="ln"></div>' +
+ CARD('Прокурор', 'Керує слідством, передає справу до суду') + '<div class="ln"></div>' +
+ CARD('Суд', 'Вирок чи виправдання') + '</div>' +
+ '<div class="g g3">' +
+ CARDP('Офіс Генпрокурора', 'Генпрокурора призначає Президент за згодою Ради. Далі йдуть обласні й окружні прокуратури', ['kovalskyi'], '', 'l', ['В.о. Генпрокурора', 'Антон Ковальський']) +
+ CARDP('ДБР', 'Розслідує злочини посадових осіб і правоохоронців. Директора призначає Президент за результатами конкурсу', ['sukhachov'], '', '', ['Директор', 'Олексій Сухачов']) +
+ CARDP('БЕБ і Нацполіція', 'БЕБ розслідує економічні злочини, поліція — більшість інших', ['tsyvinskyi', 'tsutskiridze'], '', '', ['БЕБ і поліцію очолюють', 'Олександр Цивінський, Максим Цуцкірідзе']) + '</div></div>');
+link('hub', 'law');
+
+/* ---- Незалежні ---- */
+add('indep', 3, -1, 'white',
+ H('Незалежні інституції', 'Не підпорядковані уряду', {t: 'Їх призначає Верховна Рада, а ЦВК і голову НБУ — за поданням Президента', top: 196}) +
+ '<div class="area" style="top:290px"><div class="g g2" style="gap:28px">' +
+ CARDP('Національний банк', 'Відповідає за стабільність гривні й банківську систему. Голову призначає Рада за поданням Президента', ['pyshnyi'], '', 'l', ['Голова', 'Андрій Пишний']) +
+ CARDP('Центральна виборча комісія', 'Організовує вибори й референдуми. Склад призначає Рада за поданням Президента', [], '', '', ['Голова', 'Олег Діденко']) +
+ CARD('Рахункова палата', 'Перевіряє, як витрачають бюджет, від імені Ради. Голову й членів призначає Рада') +
+ CARDP('Омбудсмани', 'Уповноважений Ради розглядає скарги на порушення прав, звернутися може будь-хто. Це лише один із омбудсманів: є ще військовий, мовний, бізнес-, освітній і з прав дитини', ['lubinets'], '', 'l', ['Уповноважений Ради з прав людини', 'Дмитро Лубінець']) +
+ '</div></div>');
+link('hub', 'indep');
+
+/* ---- Шлях рішення ---- */
+var SC = [
+ {n: 'Ініціатива чи ГО', st: [
+  ['Верховна Рада', 'rada', 'Закон', 'Закони про об\'єднання, волонтерство й благодійність. Об\'єднуватись можна без дозволу влади'],
+  ['Мін\'юст', 'mjust', 'Реєстр', 'ГО реєструють через державного реєстратора. Створити її можуть двоє'],
+  ['Податкова', 'agencies', 'Реєстр неприбуткових', 'ДПС вносить ГО до реєстру неприбуткових організацій'],
+  ['Місцева рада', 'localcouncil', 'Рішення ради', 'Може дати приміщення, фінансувати програму, підписати меморандум'],
+  ['Ти', 'courts', 'Проєкт', 'Реалізуєш і звітуєш. Якщо влада незаконно відмовила — суд']]},
+ {n: 'Бюджет участі', st: [
+  ['Рада громади', 'localcouncil', 'Рішення ради', 'Затверджує положення й гроші. Таких програм є не в усіх громадах'],
+  ['Ти', 'narod', 'Заявка', 'Подаєш проєкт: що, скільки коштує, кому корисно'],
+  ['Служби ради', 'localcouncil', 'Висновок', 'Перевіряють, чи реалістичний проєкт і чи він у повноваженнях громади'],
+  ['Жителі', 'narod', 'Голосування', 'Найбільше голосів — найбільше шансів'],
+  ['Громада', 'localcouncil', 'Виконання', 'Проєкт реалізують за кошти місцевого бюджету, а ти стежиш за ходом']]},
+ {n: 'Петиція', st: [
+  ['Ти', 'narod', 'Петиція', 'Пишеш суть, ПІБ, email. 25 000 підписів за 3 місяці. Місцева: вимоги в статуті громади'],
+  ['Адресат', 'president', 'Розгляд', 'До 10 робочих днів, відповідь з обґрунтуванням. Може бути Президент, Рада, Кабмін чи місцева рада'],
+  ['Кабмін', 'kabmin', 'Постанова', 'Може змінити постанову чи підготувати законопроєкт'],
+  ['Верховна Рада', 'rada', 'Закон', 'Законопроєкт вносять Президент, Кабмін чи нардепи'],
+  ['Ти', 'narod', 'Результат', 'Нова норма або публічна відповідь. Можна наполягати далі']]},
+ {n: 'Документи в «Дії»', st: [
+  ['Верховна Рада', 'rada', 'Закон', 'Закони про електронні документи й довірчі послуги'],
+  ['Кабмін', 'kabmin', 'Постанова', 'Положення про «Дію» і юридична сила цифрових документів'],
+  ['Мінцифри', 'mdigital', 'Розробка', 'Створює й запускає послуги в застосунку'],
+  ['МВС та реєстри', 'mvs', 'Дані', 'Дані беруться з державних реєстрів'],
+  ['Ти', 'narod', 'Телефон', 'Показуєш цифровий документ замість пластикового']]},
+ {n: 'Військовий облік', st: [
+  ['Президент', 'president', 'Указ', 'Воєнний стан і мобілізація'],
+  ['Верховна Рада', 'rada', 'Закон', 'Затверджує указ і продовжує воєнний стан, зазвичай на 90 днів'],
+  ['Кабмін', 'kabmin', 'Постанова', 'Порядок обліку, бронювання, відстрочок'],
+  ['Міноборони', 'mdef', 'Накази', 'Військовий облік, ТЦК, застосунок «Резерв+»'],
+  ['Ти', 'courts', 'Дії', 'Оновлюєш дані й знаєш свої права. Рішення ТЦК можна оскаржити в суді']]}
+];
+add('path', -1, -2, 'white',
+ H('Подивись інакше', 'Шлях рішення до тебе') +
+ '<div class="area" style="top:230px"><div id="scn" style="display:flex;gap:12px;margin-bottom:26px"></div><div id="stp"></div></div>');
+link('hub', 'path');
+
+var WHO = [
+ ['Президент', 'Народ, 5 років'], ['Верховна Рада', 'Народ, 450 депутатів'], ['Прем\'єр-міністр', 'Рада за поданням Президента'],
+ ['Міністри оборони й закордонних справ', 'Рада за поданням Президента'], ['Інші міністри', 'Рада за поданням Прем\'єра'],
+ ['Голова СБУ', 'Рада за поданням Президента'], ['Голова НБУ', 'Рада за поданням Президента'], ['Члени ЦВК', 'Рада за поданням Президента'],
+ ['Рахункова палата, омбудсман', 'Верховна Рада'], ['Генпрокурор', 'Президент за згодою Ради'],
+ ['Голови ОДА й РДА', 'Президент за поданням Кабміну'], ['Судді КСУ', 'По 6: Президент, Рада, з\'їзд суддів'],
+ ['Судді інших судів', 'Президент за поданням ВРП'], ['Директор НАБУ', 'Кабмін за конкурсом'], ['Голова НАЗК', 'Кабмін за конкурсом'],
+ ['Директор ДБР', 'Президент за результатами конкурсу'], ['Депутати місцевих рад', 'Жителі'], ['Голова громади', 'Жителі громади']
+];
+add('who', -2, -2, 'blue',
+ H('Подивись інакше', 'Хто кого призначає або обирає') +
+ '<div class="area" style="top:230px"><div class="g g2" style="gap:56px">' +
+ [WHO.slice(0, 9), WHO.slice(9)].map(function (h) { return '<table class="tb lg"><tr><th>Посада чи орган</th><th>Хто призначає</th></tr>' + h.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('') + '</table>'; }).join('') +
+ '</div></div>');
+link('hub', 'who');
+
+add('checks', 1, -1, 'white',
+ H('Подивись інакше', 'Стримування і противаги', {t: 'Кожна гілка має чим зупинити іншу, тому жодна не стає всевладною', top: 196}) +
+ '<div class="area" style="top:290px"><div style="display:grid;grid-template-columns:1fr 540px;gap:56px">' +
+ '<table class="tb xl"><tr><th>Хто</th><th>Чим стримує</th><th>Кого</th></tr>' +
+ [['Президент', 'вето на закон', 'Раду'], ['Верховна Рада', 'недовіра, імпічмент', 'Уряд, Президента'], ['Конституційний Суд', 'визнає акти неконституційними', 'Раду, Президента, Кабмін'], ['Суди', 'скасовують незаконні рішення', 'Міністерства, місцеву владу'], ['Рахункова палата', 'аудит витрат бюджету', 'Уряд'], ['Народ', 'вибори, петиції, запити, суд', 'Усіх']].map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td></tr>'; }).join('') + '</table>' +
+ '<div class="card y" style="align-self:start"><div class="lbl" style="color:var(--blue)">Три питання до будь-якого органу</div><ul style="margin-top:6px"><li>Хто його призначає?</li><li>Хто його контролює?</li><li>Що від нього залежить у моєму житті?</li></ul></div>' +
+ '</div></div>');
+link('hub', 'checks');
+
+add('acts', 2, -2, 'blue',
+ H('Подивись інакше', 'Який акт сильніший', {t: 'Акт нижчого рівня не може суперечити вищому', top: 196}) +
+ '<div class="area" style="top:290px"><div style="display:grid;grid-template-columns:minmax(0,1fr) 520px;gap:28px;align-items:start"><div class="pyr">' +
+ [['Конституція', 'найвища сила', 50], ['Закон', 'Верховна Рада', 60], ['Указ Президента', 'Президент', 70], ['Постанова Кабміну', 'уряд', 80], ['Наказ міністерства', 'міністр', 90]].map(function (a) {
+   return '<div style="width:' + a[2] + '%"><div class="ct">' + a[0] + '</div><div class="cs">' + a[1] + '</div></div>';
+ }).join('') + '</div><div class="card y" style="padding:22px 28px"><div class="ct" style="font-size:30px">Рішення місцевої ради</div><div class="cs" style="font-size:27px;margin-top:10px">Не підпорядковане наказам міністерств, бо це самоврядування. Але не може суперечити Конституції й законам</div></div></div></div>');
+link('hub', 'acts');
+
+add('final', 3, -2, 'blue',
+ '<img class="logo" src="assets/logos/ukr_long_white.svg" alt="УАЛ" style="position:absolute;left:96px;top:72px;height:84px">' +
+ '<svg style="position:absolute;right:0;bottom:0" width="900" height="520" viewBox="0 0 900 520"><g class="deco-l" stroke-width="4" fill="none"><polyline points="40,460 260,300 430,360 640,150 860,230"/></g><g class="deco-d"><circle cx="40" cy="460" r="12"/><circle cx="260" cy="300" r="12"/><circle cx="430" cy="360" r="12"/><circle cx="640" cy="150" r="12"/><circle cx="860" cy="230" r="12"/></g></svg>' +
+ '<h1 style="position:absolute;left:96px;top:330px;font-size:130px;line-height:.95;width:1300px">Творимо себе — <span class="acc-t">творимо Україну</span></h1>' +
+ '<button class="card y go" data-go="hub" style="position:absolute;left:96px;top:800px;width:auto"><div class="ct" style="font-size:40px">На карту</div></button>' +
+ '<div style="position:absolute;right:96px;top:96px;text-align:right;font-size:28px;line-height:1.25" class="byl">by Дмитро Чернявський, ментор УАЛ Львів</div>' +
+ '<div style="position:absolute;left:96px;bottom:120px;font-size:28px" class="coord">49.8529° N 24.0273° E</div>');
+link('hub', 'final');
+
+
+/* ---- Питання-гачки ---- */
+var Q = function (go, q, a, scn) {
+  return '<div class="card flip" style="padding:24px 28px;min-height:250px;display:flex;flex-direction:column;justify-content:center"><div class="fr q">' + q + '</div><div class="bk"><div class="cs" style="font-size:32px;line-height:1.1;margin:0 0 16px">' + a + '</div><span class="qgo" data-go="' + go + '"' + (scn !== undefined ? ' data-scn="' + scn + '"' : '') + '>Показати на карті →</span></div></div>';
+};
+add('questions', 1, -2, 'blue',
+ H('Почнемо з життя', 'Хто за це відповідає?') +
+ '<div class="area" style="top:290px"><div class="g g3" style="gap:20px">' +
+ Q('localcouncil', 'Хто вирішує, чи їздитиме маршрутка в твоєму місті?', 'Міська рада: комунальний транспорт') +
+ Q('mfin', 'Хто визначає, скільки податку ти платиш із першої зарплати?', 'Рада ухвалює закон, ДПС збирає, Мінфін готує політику') +
+ Q('courtpath', 'Куди йти, якщо відмовили у виплаті чи довідці?', 'Скарга, потім адміністративний суд') +
+ Q('path', 'Хто вирішує, чи вводять воєнний стан і мобілізацію?', 'Президент указом, Рада затверджує', 4) +
+ Q('myouth', 'Хто дасть гроші на твій молодіжний чи волонтерський проєкт?', 'Місцева рада, Мінмолодьспорт, донори') +
+ Q('anticor', 'Хто стежить, щоб посадовці не крали?', 'НАЗК, НАБУ, САП і ВАКС') +
+ '</div><div style="margin-top:22px;width:420px">' + GO('hub', 'Уся карта') + '</div></div>');
+link('title', 'questions'); link('questions', 'hub');
+
+
+
+
+/* ---- Обличчя влади ---- */
+var PERSON = function (key, name, role, go, size) {
+  return '<button class="card" data-go="' + go + '" style="display:flex;gap:18px;align-items:center;padding:' + (size === 'l' ? '14px 20px' : '8px 16px') + ';width:100%">' + PHS(key, size) +
+    '<div><div class="ct" style="font-size:' + (size === 'l' ? 32 : 26) + 'px">' + name + '</div><div class="cs" style="margin-top:6px;font-size:' + (size === 'l' ? 26 : 22) + 'px">' + role + '</div></div></button>';
+};
+add('faces', 0, -3, 'blue',
+ H('Обличчя влади', 'Хто очолює гілки', {t: 'Станом на листопад 2026 року. Склад змінюється', top: 196}) +
+ '<div class="area" style="top:252px"><div class="g g3" style="gap:20px">' +
+ '<div style="display:grid;gap:12px;align-content:start"><div class="hl">Законодавча</div>' +
+   PERSON('stefanchuk', 'Руслан Стефанчук', 'Голова Верховної Ради', 'rada', 'l') +
+   PERSON('korniienko', 'Олександр Корнієнко', 'Перший заступник Голови', 'rada', 'm') +
+   PERSON('kondratiuk', 'Олена Кондратюк', 'Заступниця Голови', 'rada', 'm') + '</div>' +
+ '<div style="display:grid;gap:12px;align-content:start"><div class="hl">Виконавча</div>' +
+   PERSON('koretskyi', 'Сергій Корецький', 'Прем\'єр-міністр', 'team', 'l') +
+   PERSON('shmyhal', 'Денис Шмигаль', 'Перший віце-прем\'єр, міністр енергетики', 'team', 'm') +
+   PERSON('berezhna', 'Тетяна Бережна', 'Віце-прем\'єр, міністр культури', 'team', 'm') +
+   PERSON('chentsov', 'Всеволод Ченцов', 'Віце-прем\'єр з питань європейської та євроатлантичної інтеграції', 'team', 'm') + '</div>' +
+ '<div style="display:grid;gap:12px;align-content:start"><div class="hl">Судова</div>' +
+   PERSON('kravchenko_vs', 'Станіслав Кравченко', 'Голова Верховного Суду', 'courts', 'l') +
+   PERSON('strogyi', 'Ігор Строгий', 'Голова Вищого антикорупційного суду', 'courts', 'm') + '</div>' +
+ '</div><div class="dv"><span>Поза гілками</span></div>' +
+ '<div style="display:flex;justify-content:center"><div style="width:760px">' + PERSON('zelensky', 'Володимир Зеленський', 'Президент України, глава держави', 'president', 'l') + '</div></div></div>');
+link('hub', 'faces');
+
+
+/* ---- Офіс Президента ---- */
+add('ofis', -1, -3, 'blue',
+ H('Влада · Допоміжний орган', 'Офіс Президента України', {t: 'Помічник Президента, а не окрема гілка влади. Указ підписує лише Президент', top: 196}) +
+ '<div class="area"><div class="g g3">' +
+ '<div class="col"><div class="lbl">Що це</div>' + UL(['Постійно діючий допоміжний орган, який створив Президент (Конституція, ст. 106, п. 28)', 'Утворений указом № 417/2019 від 20 червня 2019 року замість Адміністрації Президента', 'Не уряд і не гілка влади: вирішує Президент, а Офіс готує рішення']) + '</div>' +
+ '<div class="col"><div class="lbl">Що робить</div>' + UL(['Готує проєкти указів і розпоряджень Президента', 'Перевіряє закони, що надійшли на підпис, і пропонує підписати чи ветувати', 'Готує кадрові питання, помилування, громадянство', 'Контролює виконання указів, розглядає звернення й запити депутатів']) + '</div>' +
+ '<div class="col"><div class="lbl">Хто очолює</div>' + PERSON('budanov', 'Кирило Буданов', 'Керівник Офісу Президента з 2 січня 2026', 'ofis', 'l') + '<div style="margin-top:18px">' + UL(['Є перший заступник і заступники керівника', 'Склад змінюється часто: дивіться на сайті Президента']) + '</div>' +
+   '<div style="margin-top:18px;display:grid;gap:14px">' + GO('president', 'Президент') + GO('kabmin', 'Уряд') + '</div></div>' +
+ '</div></div>');
+link('president', 'ofis');
+
+/* ---- Хто такі Прем'єр, віце-прем'єр, міністр ---- */
+add('roles', 4, 3, 'blue',
+ H('Виконавча влада · Склад уряду', 'Прем\'єр, віце-прем\'єр, міністр', {t: 'Усі троє входять до Кабміну (ст. 114 Конституції), але роблять різне', top: 196}) +
+ '<div class="area" style="top:290px"><div class="g g3" style="gap:20px">' +
+ '<div class="card" style="padding:22px 26px"><div class="ct" style="margin-bottom:22px">Прем\'єр-міністр</div>' + UL(['Керує роботою уряду й спрямовує її на виконання Програми діяльності', 'Призначає Верховна Рада за поданням Президента', 'Його відставка означає відставку всього уряду', 'Нині: Сергій Корецький'], 'md2 rl') + '</div>' +
+ '<div class="card" style="padding:22px 26px"><div class="ct" style="margin-bottom:22px">Віце-прем\'єр-міністр</div>' + UL(['Заступник Прем\'єра: є перший віце-прем\'єр і віце-прем\'єри. Координує окремий напрям роботи уряду', 'Може водночас очолювати міністерство, а може мати лише напрям', 'Призначає Рада за поданням Прем\'єра', 'Нині: Шмигаль (і міністр енергетики), Бережна (і міністр культури), Ченцов (євроінтеграція, без міністерства)'], 'md2 rl') + '</div>' +
+ '<div class="card" style="padding:22px 26px"><div class="ct" style="margin-bottom:22px">Міністр</div>' + UL(['Очолює міністерство й формує політику у своїй сфері', 'Призначає Рада за поданням Прем\'єра. Міністрів оборони й закордонних справ — за поданням Президента', 'Може сам подати у відставку: тоді решта уряду працює далі', 'Нині: 17 міністерств, 15 міністрів і двоє віце-прем\'єрів-міністрів'], 'md2 rl') + '</div>' +
+ '</div><div style="display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:20px;margin-top:20px;align-items:stretch"><div class="card y" style="padding:16px 26px"><div class="cs" style="margin:0;font-size:27px">Прем\'єр, віце-прем\'єри й міністри разом складають Кабінет Міністрів. Відставка Прем\'єра або недовіра Ради означає відставку всього складу (ст. 115)</div></div>' +
+ '<div style="display:flex">' + GO('team', 'Хто нині очолює уряд') + '</div></div></div>');
+link('team', 'roles');
+
+
+
+/* ---- Київ, Севастополь, Крим ---- */
+add('special', -3, 0, 'white',
+ H('Місцева влада · Особливі території', 'Київ, Севастополь і Крим', {t: 'Україна складається з Автономної Республіки Крим, 24 областей, а також міст Києва й Севастополя (ст. 133 Конституції)', top: 196}) +
+ '<div class="area" style="top:290px"><div class="g g3" style="gap:20px">' +
+ '<div class="card" style="padding:22px 26px"><div class="ct" style="margin-bottom:6px">Київ</div><div class="lbl" style="margin-bottom:16px">Столиця · на рівні області</div>' + UL(['Місто має спеціальний статус, його особливості визначає окремий закон', 'Самоврядування: Київська міська рада й міський голова, яких обирають кияни', 'Державна влада: Київська міська державна адміністрація, її голову призначає Президент', 'У воєнний час діє Київська міська військова адміністрація'], 'sm rl') + '</div>' +
+ '<div class="card" style="padding:22px 26px"><div class="ct" style="margin-bottom:6px">Севастополь</div><div class="lbl" style="margin-bottom:16px">Місто зі спеціальним статусом · на рівні області</div>' + UL(['Конституція виділяє його окремо від областей, а особливості визначають закони', 'За законом має міську раду й міську державну адміністрацію, як і Київ', 'З 2014 року місто окуповане Росією, Україна там не контролює територію'], 'sm rl') + '</div>' +
+ '<div class="card" style="padding:22px 26px"><div class="ct" style="margin-bottom:6px">Автономна Республіка Крим</div><div class="lbl" style="margin-bottom:16px">Автономія у складі України</div>' + UL(['Має свою Верховну Раду (представницький орган) і Раду міністрів (уряд)', 'Їхні акти не можуть суперечити Конституції й законам України', 'Президент може зупинити такий акт і звернутися до Конституційного Суду', 'У Криму діє Постійне представництво Президента України'], 'sm rl') + '</div>' +
+ '</div><div style="display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:20px;margin-top:20px"><div class="card y" style="padding:18px 28px"><div class="lbl" style="color:var(--blue)">Зараз · окупація</div><div class="cs" style="margin:0;font-size:27px">Крим і Севастополь окуповані Росією з лютого 2014 року. Україна не визнає окупацію й анексію, а їхні жителі й території залишаються частиною України</div></div><div style="display:flex">' + GO('local', 'До карти місцевої влади') + '</div></div></div>');
+link('local', 'special');
+
+/* ---- Приклад: Львів ---- */
+add('lviv', -3, 1, 'blue',
+ H('Місцева влада · Приклад', 'Хто за що у Львові', {t: 'ЛМР, ЛОР і ЛОВА', top: 196}) +
+ '<div class="area" style="top:290px"><div class="g g3" style="gap:20px">' +
+ '<div class="card" style="padding:22px 26px"><div style="display:flex;gap:18px;align-items:center;margin-bottom:12px">' + PHS('sadovyi', 'l') + '<div><div class="lbl" style="margin-bottom:6px">Місто · самоврядування</div><div class="ct" style="font-size:34px">ЛМР</div><div class="cs" style="font-size:24px">Львівська міська рада</div></div></div>' +
+   UL(['Депутатів і міського голову обирають львів\'яни', 'Міський голова: Андрій Садовий', 'Вирішує: бюджет міста, тарифи на проїзд, школи й садочки, комунальні приміщення, громадський бюджет'], 'mid') +
+   '<div class="cs" style="margin-top:10px;font-size:25px;color:var(--blue)">Приклад: тарифи на проїзд у Львові встановлює місто</div></div>' +
+ '<div class="card" style="padding:22px 26px"><div style="display:flex;gap:18px;align-items:center;margin-bottom:12px">' + PHS('kholod', 'l') + '<div><div class="lbl" style="margin-bottom:6px">Область · самоврядування</div><div class="ct" style="font-size:34px">ЛОР</div><div class="cs" style="font-size:24px">Львівська обласна рада</div></div></div>' +
+   UL(['Депутатів обирають жителі всієї області', 'Нині очолює Юрій Холод. Голову обирає сама рада', 'Вирішує: обласний бюджет і програми розвитку області, спільну власність громад'], 'mid') +
+   '<div class="cs" style="margin-top:10px;font-size:25px">Приклад: обласні програми. Це не щоденні справи міста</div></div>' +
+ '<div class="card y" style="padding:22px 26px"><div style="display:flex;gap:18px;align-items:center;margin-bottom:12px">' + PHS('kozytskyi', 'l') + '<div><div class="lbl" style="color:var(--blue);margin-bottom:6px">Область · державна влада</div><div class="ct" style="font-size:34px">ЛОВА</div><div class="cs" style="font-size:22px">Львівська обласна військова адміністрація (до війни ЛОДА)</div></div></div>' +
+   UL(['Голову призначає Президент за поданням Кабміну', 'Нині: Максим Козицький', 'Виконує закони й рішення уряду в області: безпека, евакуація, допомога переселенцям'], 'mid') +
+   '<div class="cs" style="margin-top:10px;font-size:25px">Приклад: перевірка критичної інфраструктури перед можливими відключеннями світла</div></div>' +
+ '</div><div style="margin-top:16px;width:520px">' + GO('lviv2', 'Приклад: УАЛ і місто') + '</div>' +
+ '</div>');
+link('local', 'lviv');
+
+
+add('lviv2', -3, 2, 'blue',
+ H('Місцева влада · Приклад', 'Як Львів допомагає УАЛ', {t: 'Від рішення ради до обіду в їдальні', top: 196}) +
+ '<div class="area" style="top:285px"><div class="flow">' +
+ CARD('1. ЛМР', 'Депутати Львівської міської ради затверджують Програму розвитку лідерства у м. Львів і гроші на неї в міському бюджеті') + '<div class="ln"></div>' +
+ CARD('2. Виконавчі органи міста', 'Виконують програму: підписують договори й оплачують харчування за кошти міського бюджету') + '<div class="ln"></div>' +
+ CARD('3. Комунальна власність', 'Кампус належить громаді міста Львова. Місто передає його в користування для програми') + '<div class="ln"></div>' +
+ CARD('4. Студенти УАЛ', 'Навчаються й харчуються: за гроші, які місто виділило з бюджету громади', 'y') +
+ '</div><div class="g g2" style="margin-top:24px">' +
+ '<div class="card" style="padding:18px 26px"><div class="ct" style="font-size:28px">А де тут ОВА</div><div class="cs" style="font-size:26px">ЛОВА теж допомагає, але на рівні області. Вона ж відповідає за безпеку: тривоги, укриття, евакуація. Її голову призначає Президент, а не жителі</div></div>' +
+ '<div class="card" style="padding:18px 26px"><div class="ct" style="font-size:28px">Чому це самоврядування</div><div class="cs" style="font-size:26px">Місто вирішує за власні гроші й власне майно: ст. 143 Конституції. Тому цю програму ухвалила міська рада, а не уряд чи ОВА</div></div>' +
+ '</div><div style="margin-top:20px;width:520px">' + GO('lviv3', 'До кого йти в різних ситуаціях') + '</div></div>');
+link('lviv', 'lviv2');
+
+add('lviv3', -3, 3, 'white',
+ H('Місцева влада · Приклад', 'До кого йти осередку УАЛ', {t: 'Академія й її львівський осередок щодня стикаються з різними рівнями влади. До кого йти', top: 196}) +
+ '<div class="area" style="top:285px"><div class="g g3" style="gap:16px">' +
+ [['Розбита дорога до осередку, не ходить транспорт', 'Рада громади', 'Місцеві дороги й транспорт: бюджет громади', 'localcouncil'],
+  ['Повітряна тривога, укриття, евакуація', 'ЛОВА', 'Безпека, цивільний захист і евакуація в області', 'localgov'],
+  ['Військовий облік хлопців від 18 років', 'ТЦК й Міноборони', 'Військовий облік і застосунок «Резерв+»', 'mdef'],
+  ['Хочемо грант на програму для молоді', 'Мінмолодьспорт, ЛОР, місто', 'Всеукраїнські конкурси, обласні й міські програми', 'myouth'],
+  ['Чи визнають навчання в академії університети?', 'МОН', 'Порядок визнання неформального навчання (наказ № 130)', 'mon'],
+  ['Як зареєструвати ГО чи фонд і звітувати', 'Мін\'юст і податкова', 'Реєстр громадських формувань, реєстр неприбуткових організацій', 'mjust']
+ ].map(function (c) {
+   return '<button class="card" data-go="' + c[3] + '" style="padding:20px 24px;min-height:240px;display:flex;flex-direction:column;gap:8px;width:100%"><div class="cs" style="margin:0;font-size:28px">' + c[0] + '</div><div class="ct" style="font-size:34px">→ ' + c[1] + '</div><div class="cs" style="margin:0;font-size:25px">' + c[2] + '</div></button>';
+ }).join('') +
+ '</div><div class="card y" style="margin-top:16px;padding:14px 24px"><div class="cs" style="margin:0;font-size:25px">Хто кому підпорядкований: рада громади й ЛОР не підлеглі ні ЛОВА, ні одна одній. ЛОВА підзвітна Президенту й Кабміну, ради жителям</div></div></div>');
+link('lviv2', 'lviv3');
+
+/* ---- Приклади: різні міста ---- */
+var CITYCARD = function (photo, lbl, abbr, full, bullets, ex, cls) {
+  var head = photo
+    ? '<div style="display:flex;gap:18px;align-items:center;margin-bottom:12px">' + PHS(photo, 'l') + '<div><div class="lbl" style="' + (cls ? 'color:var(--blue);' : '') + 'margin-bottom:6px">' + lbl + '</div><div class="ct" style="font-size:34px">' + abbr + '</div><div class="cs" style="font-size:24px">' + full + '</div></div></div>'
+    : '<div style="margin-bottom:12px"><div class="lbl" style="' + (cls ? 'color:var(--blue);' : '') + 'margin-bottom:6px">' + lbl + '</div><div class="ct" style="font-size:34px">' + abbr + '</div><div class="cs" style="font-size:24px">' + full + '</div></div>';
+  return '<div class="card' + (cls ? ' ' + cls : '') + '" style="padding:22px 26px">' + head + UL(bullets, 'mid') + '<div class="cs" style="margin-top:10px;font-size:25px">' + ex + '</div></div>';
+};
+var OBL_RADA = function (obl) {
+  return CITYCARD('', 'Область · самоврядування', 'Облрада', obl + ' обласна рада', ['Депутатів обирають жителі всієї області', 'Голову обирає сама рада', 'Вирішує: обласний бюджет і програми розвитку області, спільну власність громад'], 'Приклад: обласні програми. Це не щоденні справи міста');
+};
+var OBL_OVA = function (obl) {
+  return CITYCARD('', 'Область · державна влада', 'ОВА', obl + ' обласна військова адміністрація (до війни ОДА)', ['Голову призначає Президент за поданням Кабміну', 'Виконує закони й рішення уряду в області', 'Відповідає за безпеку: тривоги, укриття, евакуація'], 'Приклад: цивільний захист і евакуація в області', 'y');
+};
+var CITYTOP = function (title, sub) { return H('Місцева влада · Приклад', title, {t: sub, top: 196}); };
+var CITYTAIL = function (txt) { return '<div class="card y" style="margin-top:16px;padding:14px 24px"><div class="cs" style="margin:0;font-size:25px">' + txt + '</div></div><div style="margin-top:16px;width:420px">' + GO('cities', 'До інших міст') + '</div>'; };
+
+add('cities', -4, 1, 'blue',
+ H('Місцева влада · Приклади', 'Як це працює в різних містах', {t: 'Закон один, а місцеві органи в кожному місті мають власну назву й склад', top: 196}) +
+ '<div class="area" style="top:330px"><div class="g g2" style="gap:18px">' +
+ GO('lviv', 'Львів', 'міська рада, облрада, ЛОВА, приклад: УАЛ і місто') +
+ GO('cu', 'Ужгород', 'міська рада, облрада, ОВА') +
+ GO('ck', 'Київ', 'особливий статус: Київрада, КМДА, КМВА') +
+ GO('ct', 'Тернопіль', 'міська рада, облрада, ОВА') +
+ '</div></div>');
+link('local', 'cities'); link('cities', 'lviv');
+
+add('cu', -4, 2, 'blue',
+ CITYTOP('Хто за що в Ужгороді', 'Міська рада, облрада й ОВА') +
+ '<div class="area" style="top:290px"><div class="g g3" style="gap:20px">' +
+ CITYCARD('', 'Місто · самоврядування', 'УМР', 'Ужгородська міська рада', ['Депутатів і міського голову обирають ужгородці', 'Міський голова: Богдан Андріїв', 'Вирішує: бюджет міста, міський транспорт, школи й садочки, комунальні приміщення'], 'Приклад: тарифи на комунальний транспорт Ужгорода встановлює місто') +
+ OBL_RADA('Закарпатська') + OBL_OVA('Закарпатська') +
+ '</div>' + CITYTAIL('Міська рада й облрада не підлеглі ні ОВА, ні одна одній. ОВА підзвітна Президенту й Кабміну, ради жителям') + '</div>');
+link('cities', 'cu');
+
+add('ck', -5, 2, 'blue',
+ CITYTOP('Хто за що в Києві', 'Київ має особливий статус: міська рада, КМДА й військова адміністрація') +
+ '<div class="area" style="top:290px"><div class="g g3" style="gap:20px">' +
+ CITYCARD('klychko', 'Місто · самоврядування', 'Київрада', 'Київська міська рада', ['Депутатів і міського голову обирають кияни', 'Київський міський голова: Віталій Кличко', 'Вирішує: бюджет Києва, комунальний транспорт, школи й садочки, комунальне майно'], 'Приклад: тарифи на міський транспорт встановлює місто, а не уряд') +
+ CITYCARD('', 'Місто · виконавчий орган', 'КМДА', 'Київська міська державна адміністрація', ['Виконує рішення Київради й делеговані державою повноваження', 'За законом про столицю її очолює Київський міський голова', 'Це особливість столиці: в інших містах так не буває'], 'Приклад: дороги, комунальне господарство, школи міста') +
+ CITYCARD('', 'Місто · державна влада', 'КМВА', 'Київська міська військова адміністрація (з 2022 року)', ['Начальника призначає Президент', 'Працює поряд із Київрадою й КМДА під час воєнного стану', 'Відповідає за безпеку: тривоги, укриття, цивільний захист'], 'Приклад: безпека міста під час тривог і обстрілів', 'y') +
+ '</div>' + CITYTAIL('Київ не входить до Київської області. У області своя облрада й ОВА, вони місту не підлеглі') + '</div>');
+link('cities', 'ck');
+
+add('ct', -5, 1, 'blue',
+ CITYTOP('Хто за що в Тернополі', 'Міська рада, облрада й ОВА') +
+ '<div class="area" style="top:290px"><div class="g g3" style="gap:20px">' +
+ CITYCARD('nadal', 'Місто · самоврядування', 'ТМР', 'Тернопільська міська рада', ['Депутатів і міського голову обирають тернополяни', 'Міський голова: Сергій Надал', 'Вирішує: бюджет міста, міський транспорт, школи й садочки, комунальні приміщення'], 'Приклад: тарифи на комунальний транспорт Тернополя встановлює місто') +
+ OBL_RADA('Тернопільська') + OBL_OVA('Тернопільська') +
+ '</div>' + CITYTAIL('Міська рада й облрада не підлеглі ні ОВА, ні одна одній. ОВА підзвітна Президенту й Кабміну, ради жителям') + '</div>');
+link('cities', 'ct');
+
+/* ---- Склад уряду ---- */
+var TEAM = [
+ ['Сергій Корецький', 'Прем\'єр-міністр', 1, 'koretskyi'],
+ ['Денис Шмигаль', 'Перший віце-прем\'єр-міністр, міністр енергетики', 'shmyhal'],
+ ['Тетяна Бережна', 'Віце-прем\'єр-міністр з гуманітарної політики, міністр культури', 'berezhna'],
+ ['Всеволод Ченцов', 'Віце-прем\'єр-міністр з європейської та євроатлантичної інтеграції', 'chentsov'],
+ ['Матвій Бідний', 'Міністр молоді та спорту', 'bidnyi'],
+ ['Андрій Бутенко', 'Міністр освіти і науки', 'butenko'],
+ ['Віктор Ляшко', 'Міністр охорони здоров\'я', 'liashko'],
+ ['Сергій Марченко', 'Міністр фінансів', 'marchenko'],
+ ['Оксана Ферчук', 'Міністр цифрової трансформації', 'ferchuk'],
+ ['Денис Маслов', 'Міністр юстиції', 'maslov'],
+ ['Іван Вигівський', 'Міністр внутрішніх справ', 'vyhivskyi'],
+ ['Євгеній Хмара', 'Міністр оборони', 'khmara'],
+ ['Андрій Сибіга', 'Міністр закордонних справ', 'sybiha'],
+ ['Віталій Кім', 'Міністр у справах ветеранів', 'kim'],
+ ['Денис Улютін', 'Міністр соціальної політики, сім\'ї та єдності', 'uliutin'],
+ ['Олександр Кравченко', 'Міністр економіки та довкілля', 'kravchenko'],
+ ['Тарас Висоцький', 'Міністр аграрної політики та продовольства', 'vysotskyi'],
+ ['Микола Калашник', 'Міністр з відновлення, інфраструктури та транспорту', 'kalashnyk'],
+ ['Віталій Безгін', 'Міністр у справах громад, територій та ВПО', 'bezhin']
+];
+add('team', 3, 3, 'white',
+ H('Виконавча влада · Склад уряду', 'Хто очолює уряд', {t: 'За даними сайту Кабміну на листопад 2026 року. Склад змінюється. Фото: kmu.gov.ua, CC BY 4.0', top: 196}) +
+ '<div class="area" style="top:290px"><div class="g g4" style="gap:12px">' +
+ TEAM.map(function (t) { var key = t[3] || t[2]; var hot = t.length > 3 ? t[2] : 0; return '<div class="card' + (hot ? ' y' : '') + '" style="padding:10px 16px;display:flex;gap:14px;align-items:center">' + PHS(key) + '<div><div class="cs" style="margin:0;font-size:28px">' + t[0] + '</div><div class="cs" style="margin-top:4px;font-size:21px">' + t[1] + '</div></div></div>'; }).join('') +
+ '</div></div>');
+link('kabmin', 'team');
+
+/* ---- Комітети Верховної Ради ---- */
+var COMM = [
+ ['Аграрної та земельної політики', 'Аграрний сектор, кооперативи, земельні відносини поза межами забудови, лісове, водне й рибне господарство.'],
+ ['Антикорупційної політики', 'Запобігання корупції, конфлікт інтересів, антикорупційна експертиза законопроєктів, правове регулювання НАБУ, НАЗК і АРМА, захист тих, хто допомагає боротися з корупцією.', 1],
+ ['Бюджету', 'Державний бюджет і бюджетний процес, державний борг, діяльність Рахункової палати, вплив законопроєктів на бюджет.'],
+ ['Гуманітарної та інформаційної політики', 'Культура, мистецтво, медіа, мовна політика, туризм, благодійність, інформаційна політика, сімейна політика й підтримка дітей.'],
+ ['Екологічної політики та природокористування', 'Охорона довкілля й природних ресурсів, управління відходами, цивільний захист і рятувальні служби, протидія зміні клімату.'],
+ ['Економічного розвитку', 'Економічна політика, підприємництво, публічні закупівлі, приватизація, банкрутство, ціни, захист конкуренції та споживачів, промислова політика.'],
+ ['Енергетики та житлово-комунальних послуг', 'Енергетика (зокрема ядерна), енергоефективність, відновлювані джерела енергії, побутові відходи, комунальні послуги.'],
+ ['Здоров\'я нації, медичної допомоги та медичного страхування', 'Охорона здоров\'я, ліки, медичне страхування, боротьба з небезпечними хворобами, охорона материнства й дитинства, військова медицина.'],
+ ['Зовнішньої політики та міжпарламентського співробітництва', 'Зовнішня політика, участь України в ООН, ОБСЄ, РЄ, НАТО, дипломатична служба, зв\'язки із закордонними українцями.'],
+ ['Інтеграції України до Європейського Союзу', 'Європейська інтеграція, адаптація законодавства до права ЄС, згода на міжнародні договори з ЄС.'],
+ ['Молоді і спорту', 'Державна молодіжна політика, національно-патріотичне виховання, масовий спорт і спорт вищих досягнень.', 1],
+ ['Національної безпеки, оборони та розвідки', 'Національна безпека, СБУ й розвідка, режим воєнного стану, ЗСУ, соціальний захист військових, цивільний і парламентський контроль над армією.'],
+ ['Організації державної влади, місцевого самоврядування, регіонального розвитку та містобудування', 'Вибори, референдуми й ЦВК, діяльність Президента й Кабміну, державна служба, місцеве самоврядування, адміністративний устрій, містобудування, житлова політика.'],
+ ['Освіти, науки та інновацій', 'Освіта, наука, статус науковців і викладачів, інновації та високі технології.', 1],
+ ['Прав людини, деокупації та реінтеграції тимчасово окупованих територій, національних меншин і міжнаціональних відносин', 'Права людини, діяльність омбудсмана, громадянство, переселенці, окуповані території, національні меншини, рівні права жінок і чоловіків.'],
+ ['Правової політики', 'Конституція, Конституційний Суд, судоустрій і судочинство, адвокатура, нотаріат, виконання судових рішень і покарань, пробація, партії та громадські об\'єднання.'],
+ ['Правоохоронної діяльності', 'Кримінальне законодавство, прокуратура, поліція, Нацгвардія, ДБР, боротьба з організованою та кіберзлочинністю, охорона громадського порядку.'],
+ ['Регламенту, депутатської етики та організації роботи Верховної Ради', 'Як працює сама Рада: регламент, статус депутатів і фракцій, депутатська етика, організація роботи й кошторис Ради.'],
+ ['Свободи слова', 'Свобода слова, право на інформацію, захист журналістів і медійних працівників.'],
+ ['Соціальної політики та захисту прав ветеранів', 'Соціальний захист, пенсії, соціальне страхування, зайнятість і трудові відносини, статус і права ветеранів, люди з інвалідністю.'],
+ ['Транспорту та інфраструктури', 'Автомобільний, залізничний, морський, річковий і авіаційний транспорт, дороги й мости, порти, поштовий зв\'язок, критична інфраструктура.'],
+ ['Фінансів, податкової та митної політики', 'Грошово-кредитна політика, банки, фінансові ринки, податки й митниця, платіжні системи, лотереї й гральний бізнес, аудит.'],
+ ['Цифрової трансформації', 'Цифровізація, електронне урядування й е-послуги, довірчі послуги й цифрова ідентифікація, відкриті дані, кібербезпека, віртуальні активи.']
+];
+add('committees', -2, -1, 'blue',
+ H('Законодавча влада · Верховна Рада', '23 комітети', {t: 'Спершу закон опрацьовує комітет, і кожен займається своєю темою', top: 196}) +
+ '<div class="area" style="top:290px"><div class="g g4" style="gap:12px">' +
+ COMM.map(function (c, i) { return '<div class="card cmt" data-c="' + i + '" style="padding:12px 16px;cursor:pointer;display:flex;align-items:center"><div class="cs" style="margin:0;font-size:' + (c[0].length > 70 ? 17 : (c[0].length > 45 ? 20 : 23)) + 'px">' + c[0] + '</div></div>'; }).join('') +
+ '</div></div>');
+link('rada', 'committees');
+
+/* ---- Кейс «Карфаген» ---- */
+add('carthage', 3, 2, 'blue',
+ H('Антикорупційна вертикаль · Кейс', 'Операція «Карфаген»', {t: 'Це приклад того, як працює ланцюжок. Справа триває, тож поки що це лише підозра, а не вирок', top: 196}) +
+ '<div class="area xl" style="top:290px"><div class="flow">' +
+ CARD('1. НАБУ', 'Документує схему: за версією слідства, посадовці брали гроші за кришування шахрайських кол-центрів і легалізовували статки') + '<div class="ln"></div>' +
+ CARD('2. САП', 'Керує слідством, повідомляє про підозру, просить суд про запобіжні заходи') + '<div class="ln"></div>' +
+ CARD('3. ВАКС', 'Слідчі судді обирають запобіжні заходи. У листопаді 2026 для кількох фігурантів це тримання під вартою, зокрема без права на заставу') + '<div class="ln"></div>' +
+ CARD('4. Далі', 'Справа йде до суду: вирок чи виправдання, потім апеляція в Апеляційній палаті ВАКС') +
+ '</div><div class="g g2" style="margin-top:34px">' +
+ CARD('Чому це кейс', 'Серед підозрюваних за версією слідства посадовці Офісу Генпрокурора, СБУ й Нацполіції. Тому слідство, обвинувачення й суд мають бути незалежними від них', 'y') +
+ CARD('Презумпція невинуватості', 'Підозра ще не вирок. Усі вважаються невинуватими, доки суд не доведе вину (ст. 62 Конституції). Джерело: nabu.gov.ua, ЗМІ, станом на 18 листопада 2026') +
+ '</div></div>');
+
+add('carthagebg', 2, 2, 'white',
+ H('Антикорупційна вертикаль · Кейс', 'Що таке «Карфаген»', {t: 'Так названо операцію НАБУ й САП. Справа триває, вироку немає, а все нижче — це версія слідства', top: 196}) +
+ '<div class="area xl" style="top:290px"><div class="g g2" style="gap:22px">' +
+ CARD('1. Що сталося', 'НАБУ й САП оголосили, що викрили злочинну організацію. За версією слідства, її в середині 2025 року створив посадовець Офісу Генпрокурора') +
+ CARD('2. Як це працювало', 'Шахрайські кол-центри обманюють людей по телефону. За версією слідства, учасники брали гроші, щоб ці кол-центри працювали без перешкод. Це називають «кришуванням»') +
+ CARD('3. Куди йшли гроші', 'Згідно з НАБУ, гроші легалізували: купували нерухомість і коштовності, переписували майно на інших людей') +
+ CARD('4. Хто серед підозрюваних', 'За версією слідства, щонайменше 12 учасників: посадовці Офісу Генпрокурора, СБУ, Нацполіції та люди із злочинного середовища. Підозри оголошують поетапно', 'y') +
+ '</div><div style="margin-top:22px;width:560px">' + GO('carthage', 'Як працює ланцюжок у цій справі') + '</div></div>');
+link('anticor', 'carthagebg'); link('carthagebg', 'carthage');
+
+
+/* ---- Практикум ---- */
+var TASKS = [];
+add('case', 1, -3, 'white',
+ H('Практикум · Кейс', 'Команда «Хвиля»', {t: 'Команда слухачів хоче провести благодійний забіг, зібрати гроші для переселенців і відкрити молодіжний простір у порожньому приміщенні міста. Зараз воєнний стан', top: 196}) +
+ '<div style="position:absolute;left:96px;right:96px;top:290px;display:flex;align-items:center;gap:16px"><div class="ct" id="cs-meta" style="font-size:26px;margin-right:auto"></div>' +
+ '<div id="cs-tm" style="display:flex;align-items:center;gap:8px;margin-right:34px"><span id="cs-time">15:00</span><button class="tmb tmhide" data-act="tmm" aria-label="Мінус хвилина"></button><input class="cin tmhide" id="cs-min" type="number" min="1" max="180" value="15"><span class="ct tmhide" style="font-size:22px">хв</span><button class="tmb pl tmhide" data-act="tmp" aria-label="Плюс хвилина"></button><button class="cbtn y" data-act="tmgo" id="cs-tmgo" style="padding:10px 20px;font-size:24px">Старт</button><button class="cbtn" data-act="tmrst" style="padding:10px 20px;font-size:24px">Скинути</button></div>' +
+ '' +
+ '<span class="ct" style="font-size:24px">Груп</span><div class="stp" style="gap:10px"><button data-act="gm" aria-label="Менше груп"></button><span id="cs-g" style="font-size:38px;color:var(--blue);min-width:46px;text-align:center">7</span><button class="pl" data-act="gp" aria-label="Більше груп"></button></div>' +
+ '<button class="cbtn" data-act="abs">Відсутні</button><button class="cbtn" data-act="list" id="cs-list" hidden>Список</button><button class="cbtn y" data-act="split" id="cs-go">Розподілити</button></div>' +
+ '<div id="cs-grid" class="pool" style="position:absolute;left:96px;right:96px;top:410px;bottom:124px;overflow:hidden"></div>' +
+ '<div class="cabs card" id="cs-abs" hidden><div class="ct" style="font-size:26px">Зніми позначку з тих, кого немає</div><div class="cn" id="cs-names"></div><button class="cbtn y" data-act="absdone" style="align-self:flex-start">Готово</button></div>');
+var ANS = [];
+var ANSIDX = [];
+add('caseans', 2, -3, 'blue',
+ H('Практикум · Розбір', 'Розбір кейсу') +
+ '<div class="area" style="top:290px"><div class="g g3" style="gap:14px">' + ANSIDX.map(function (t) { return GO('ans' + t[0], 'Завдання ' + t[0], t[1]); }).join('') + '</div></div>');
+var MK = function (x) { return x.replace(/\*\*(.+?)\*\*/g, '<mark>$1</mark>'); };
+ANS.forEach(function (a, k) {
+  var big = a.items.length > 4 ? 34 : a.items.length > 3 ? 42 : 48, pd = a.items.length > 4 ? 12 : 20, sm = a.items.length > 4 ? 23 : 27;
+  add(a.id, k, -4, 'blue',
+   H('Розбір · Завдання ' + a.n, a.title).replace('class="title"', 'class="title" style="font-size:52px"') +
+   '<div class="area" style="top:262px"><div style="display:flex;flex-direction:column;gap:14px">' +
+   a.items.map(function (it) { return '<div class="card" style="padding:' + pd + 'px 30px"><div style="font-size:' + big + 'px;line-height:1.15">' + MK(it[0]) + '</div><div class="cs" style="margin:6px 0 0;font-size:23px;opacity:.7">' + it[1] + '</div></div>'; }).join('') +
+   '</div><div style="margin-top:18px;width:420px">' + GO('caseans', 'До розбору кейсу') + '</div></div>');
+  link('caseans', a.id);
+});
+link('path', 'case'); link('case', 'caseans');
+
+/* ---- Тест ---- */
+var QUIZ = [
+ ['Хто призначає Прем\'єр-міністра?', 'Верховна Рада за поданням Президента'],
+ ['Скільки голосів потрібно, щоб ухвалити закон?', '226, тобто більшість від 450'],
+ ['Скільки днів у Президента на підпис чи вето і скільки голосів потрібно, щоб подолати вето?', '15 днів. Двох третин, тобто 300 голосів'],
+ ['Хто призначає голів ОДА?', 'Президент за поданням Кабміну'],
+ ['Чим ОДА відрізняється від обласної ради?', 'ОДА — державна влада, голову призначає Президент. Обласну раду обирають жителі'],
+ ['Куди скаржитись, якщо державний орган незаконно відмовив у довідці?', 'В окружний адміністративний суд, далі апеляція й касація'],
+ ['Який шлях має господарська справа?', 'Господарський суд, апеляційний господарський, Верховний Суд'],
+ ['Хто розслідує, хто обвинувачує, хто судить у справах про корупцію вищих посадовців?', 'НАБУ розслідує, САП обвинувачує, ВАКС судить'],
+ ['Хто призначає директора НАБУ і на який строк?', 'Кабмін за конкурсом, на 7 років'],
+ ['Скільки підписів потрібно під петицією до Президента?', '25 000 за 3 місяці']
+];
+add('quiz', 3, -3, 'white',
+ H('Перевір себе', 'Тест') +
+ '<div class="area" style="top:285px"><div class="g g2" style="gap:12px 20px">' + QUIZ.map(function (q, i) { return '<div class="card flip" style="padding:12px 20px;min-height:124px;display:flex;align-items:center"><div class="fr cs" style="margin:0;font-size:29px"><b>' + (i + 1) + '.</b> ' + q[0] + '</div><div class="bk cs" style="margin:0;font-size:29px">' + q[1] + '</div></div>'; }).join('') + '</div></div>');
+link('caseans', 'quiz'); link('quiz', 'final');
+
+
+var CREDITS = [
+ ['Андрій Садовий', 'О. Говда, CC BY-SA 4.0'], ['Максим Козицький', 'loda.gov.ua, CC BY-SA 4.0'], ['Юрій Холод', 'А. Смерека, CC BY-SA 4.0'],
+ ['Андрій Пишний', 'X. Lejeune, CC BY 4.0'], ['Семен Кривонос', 'М. Чулюк-Заграй, CC BY-SA 4.0'], ['Олександр Клименко', 'gp.gov.ua, CC BY 4.0'],
+ ['Максим Цуцкірідзе', 'Національна поліція, CC BY 4.0'], ['Дмитро Лубінець', 'DvoretskaO, CC BY-SA 4.0'], ['Михайло Драпатий', 'Міноборони України, суспільне надбання'],
+ ['Ігор Скибюк', 'ЗСУ, суспільне надбання'], ['Рустем Умєров', 'А. Шевельов, CC BY-SA 4.0'], ['Антон Ковальський', 'CC0'],
+ ['Віктор Павлущик', 'НАЗК, CC0'], ['Віталій Кличко', 'КМДА, Київрада, CC BY 4.0'], ['Сергій Надал', 'Тернопільська міська рада, CC BY 4.0'], ['Кирило Буданов', 'ГУР МО України, CC BY 4.0'], ['Олександр Поклад', 'Офіс Президента України, CC BY 4.0'], ['Олександр Цивінський', 'БЕБ, CC BY 4.0'], ['Олексій Сухачов', 'Zkvuo, CC BY 4.0']
+];
+add('credits', 4, -2, 'white',
+ H('Джерела', 'Автори фото', {t: 'Wikimedia Commons, якщо не вказано інше. Члени уряду: kmu.gov.ua, CC BY 4.0', top: 196}) +
+ '<div class="area" style="top:270px"><div class="g g2" style="gap:50px">' +
+ [CREDITS.slice(0, 8), CREDITS.slice(8)].map(function (h) { return '<table class="tb sm"><tr><th>Хто на фото</th><th>Автор, ліцензія</th></tr>' + h.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('') + '</table>'; }).join('') +
+ '</div></div>');
+link('final', 'credits');
+
+var SQA = {"1": [["Скільки засновників потрібно щонайменше і з якого віку?", "Не менше двох. З 18 років, а в молодіжній і дитячій ГО з 14. Закон «Про громадські об'єднання», ст. 7"], ["Чи може іноземець бути засновником ГО?", "Так, якщо перебуває в Україні на законних підставах (ст. 7, ч. 1). Особа, яку суд визнав недієздатною, не може (ч. 6)"], ["Що гарантує ст. 36 Конституції і коли це можна обмежити?", "Право на свободу об'єднання. Обмежити може лише закон: заради безпеки, громадського порядку, здоров'я чи прав інших людей"], ["Коли закінчуються повноваження засновника?", "Після державної реєстрації ГО (ст. 7, ч. 7)"], ["Хто не може бути засновником громадської спілки?", "Політичні партії та юридичні особи, які припиняються або вже в процесі припинення (ст. 7, ч. 2)"]], "2": [["Що гарантує Конституція щодо мирних зборів?", "Право збиратися мирно, без зброї. Конституція, ст. 39"], ["Кого треба завчасно сповістити про збори?", "Органи виконавчої влади чи місцевого самоврядування. Це сповіщення, а не дозвіл"], ["Хто в звичайний час може обмежити це право?", "Суд, відповідно до закону й лише в інтересах безпеки, порядку, здоров'я чи прав інших (ст. 39)"], ["Хто може забороняти масові заходи у воєнний стан?", "Військове командування з військовими адміністраціями. Закон про воєнний стан, ст. 8, п. 8"], ["Чим воєнний стан змінює відповідь?", "Замість суду заборонити захід може військове командування з військовою адміністрацією"]], "3": [["Чи може молодіжна ГО отримати приміщення без аукціону?", "Так, якщо протягом останніх двох років співпрацює з владою у сфері молодіжної політики. Закон про оренду, ст. 15, ч. 2"], ["Чи виконує цю умову щойно створена ГО?", "Ні, тож вона йде на аукціон на загальних підставах (ст. 15, ч. 5)"], ["Що заборонено ГО, яка отримала майно без аукціону?", "Здавати його в суборенду й використовувати в комерційних цілях (ст. 15, ч. 3)"], ["Хто вирішує, кому віддати приміщення, якщо заяв кілька?", "Представницький орган місцевого самоврядування, тобто міська рада (ст. 15, ч. 7)"], ["Де відбувається передача майна без аукціону?", "Лише в електронній торговій системі (ст. 15, ч. 8)"]], "4": [["Що є виконавчими органами ради?", "Виконавчий комітет, відділи, управління й інші органи, які створює рада. Закон про місцеве самоврядування, ст. 11"], ["Що вирішується лише на сесії ради?", "Зокрема місцевий бюджет, утворення виконкому, недовіра міському голові (ст. 26)"], ["Яка більшість потрібна для рішення ради?", "Більшість депутатів від загального складу ради. Голосування відкрите поіменне (ст. 59)"], ["Що може зробити міський голова з рішенням ради?", "Протягом 5 днів зупинити його й повернути на повторний розгляд. Рада подолає це двома третинами від складу (ст. 59, ч. 4)"], ["Хто може скасувати рішення виконкому?", "Рада, якщо воно з питань власної компетенції виконавчих органів (ст. 59, ч. 9)"]], "5": [["Кому можна адресувати електронну петицію?", "Президенту, Верховній Раді, Кабміну чи органу місцевого самоврядування. Закон «Про звернення громадян», ст. 23-1"], ["Що має бути в тексті петиції?", "Суть звернення, прізвище, ім'я, по батькові автора й адреса електронної пошти"], ["Скільки підписів потрібно для петиції до Президента, Ради чи Кабміну?", "Не менш як 25 000 не більш як за 3 місяці"], ["Хто визначає поріг підписів для місцевої петиції?", "Статут територіальної громади (ст. 23-1)"], ["Що буде, якщо петиція не набрала підписів?", "Її розглядають як звичайне звернення громадян"]], "6": [["За скільки днів орган відповідає на запит на інформацію?", "За 5 робочих днів. За 48 годин, якщо йдеться про життя, свободу чи безпеку. Закон про доступ до публічної інформації, ст. 20"], ["Коли можна продовжити строк і до скількох днів?", "За великого обсягу інформації: до 20 робочих днів, з обґрунтуванням (ст. 20, ч. 4)"], ["Що має бути у відмові?", "ПІБ і посада відповідальної особи, дата, мотивована підстава, порядок оскарження, підпис. Слів «Відмовлено» замало (ст. 22)"], ["Куди оскаржити відмову?", "До керівника, вищого органу або до суду (ст. 23)"], ["У який строк звертатися до адміністративного суду?", "6 місяців. 3 місяці, якщо спершу скаржилися керівнику. КАС, ст. 122"]], "7": [["Яка стаття Кримінального кодексу про пропозицію хабара службовцю?", "Ст. 369. Відповідає й той, хто лише пропонує чи обіцяє"], ["Яке покарання за ч. 1 ст. 369?", "Штраф, обмеження волі на 2–4 роки або позбавлення волі на той самий строк"], ["Яка стаття карає службовця, який бере чи просить вигоду?", "Ст. 368 Кримінального кодексу"], ["Хто розслідує такі злочини за загальним правилом?", "Слідчі Національної поліції. Кримінальний процесуальний кодекс, ст. 216, ч. 1"], ["Коли справу розслідує НАБУ?", "Якщо підозрюваний з переліку посад (нардеп, міністр, суддя, прокурор тощо) або сума від 500 прожиткових мінімумів (ст. 216, ч. 5)"]], "8": [["Протягом якого строку можна подати виконавчий документ до виконання?", "Протягом трьох років. Закон «Про виконавче провадження», ст. 12"], ["Коли цей строк коротший?", "3 місяці, якщо стягувач — держава чи державний орган"], ["З якого дня рахується строк?", "З наступного дня після набрання рішенням законної сили"], ["А якщо йдеться про аліменти?", "Документ можна подати протягом усього періоду, на який присуджено платежі"], ["Що робити, якщо строк пропущено?", "Подати до суду першої інстанції заяву про поновлення строку (ст. 12, ч. 6)"]], "9": [["Хто здійснює виконавчу владу в областях?", "Місцеві державні адміністрації. Конституція, ст. 118"], ["Хто призначає голову ОДА?", "Президент за поданням Кабміну"], ["Перед ким відповідальний голова адміністрації?", "Перед Президентом і Кабінетом Міністрів. Адміністрація підзвітна органам виконавчої влади вищого рівня"], ["Хто скасує його рішення, що суперечить закону?", "Президент або голова адміністрації вищого рівня. Міська рада в переліку не названа"], ["Хто забороняє масові заходи у воєнний стан?", "Військове командування з військовими адміністраціями. Закон про воєнний стан, ст. 8"]]};
+var SQT = {"1": "Створити ГО", "2": "Благодійний забіг", "3": "Порожнє приміщення", "4": "Хто вирішує в міській раді", "5": "Петиції", "6": "Відмова без пояснень", "7": "Подяка службовцю", "8": "Суд виграно, а рішення не виконують", "9": "ОВА заборонила, а рада дозволила"};
+
+add('sqhub', 2, -3, 'blue',
+ H('Практика', 'Спробуй відповісти', {t: 'Дев\'ять життєвих ситуацій з нашого кейсу', top: 196}) +
+ '<div class="area" style="top:330px"><div class="g g3" style="gap:14px">' + Object.keys(SQT).map(function (n) { return GO('sq' + n, 'Ситуація ' + n, SQT[n]); }).join('') + '</div></div>');
+link('path', 'sqhub');
+Object.keys(SQA).forEach(function (n) {
+  add('sq' + n, 2 + (+n % 3), -4 - Math.floor(+n / 3), 'white',
+   H('Ситуація ' + n, SQT[n]) +
+   '<div class="area" style="top:285px"><div class="g g2" style="gap:12px 20px">' + SQA[n].map(function (q, i) { return '<div class="card flip" style="padding:14px 22px;min-height:150px;display:flex;align-items:center"><div class="fr cs" style="margin:0;font-size:30px"><b>' + (i + 1) + '.</b> ' + q[0] + '</div><div class="bk cs" style="margin:0;font-size:27px;line-height:1.12">' + q[1] + '</div></div>'; }).join('') + '</div><div style="margin-top:16px;width:420px">' + GO('sqhub', 'До всіх ситуацій') + '</div></div>');
+  link('sqhub', 'sq' + n);
+});
+var HIDE = ["case", "caseans", "ans1", "ans2", "ans3", "ans4", "ans5", "ans6", "ans7", "ans8", "ans9"];
+S = S.filter(function (s) { return HIDE.indexOf(s.id) < 0; });
+LINKS = LINKS.filter(function (l) { return HIDE.indexOf(l[0]) < 0 && HIDE.indexOf(l[1]) < 0; });
+/* ============== БУДУЄМО СВІТ ============== */
+var world = document.getElementById('world'), routes = document.getElementById('routes');
+var byId = {};
+S.forEach(function (s) {
+  var el = document.createElement('section');
+  el.className = 'slide white' + (s.theme === 'blue' ? ' acc' : ''); el.id = 's-' + s.id;
+  el.style.left = (s.x * X) + 'px'; el.style.top = (s.y * Y) + 'px';
+  el.innerHTML = s.html;
+  world.appendChild(el);
+  s.el = el; byId[s.id] = s;
+});
+(function () {
+  var ns = 'http://www.w3.org/2000/svg', out = '';
+  LINKS.forEach(function (l) {
+    var a = byId[l[0]], b = byId[l[1]];
+    if (!a || !b) return;
+    out += '<line x1="' + (a.x * X + 960) + '" y1="' + (a.y * Y + 540) + '" x2="' + (b.x * X + 960) + '" y2="' + (b.y * Y + 540) + '"/>';
+  });
+  S.forEach(function (s) { out += '<circle cx="' + (s.x * X + 960) + '" cy="' + (s.y * Y + 540) + '" r="14"/>'; });
+  routes.innerHTML = out;
+})();
+
+/* ===== назви слайдів для огляду ===== */
+S.forEach(function (sl) { var t = sl.el.querySelector('.title') || sl.el.querySelector('h1'); sl.name = t ? t.textContent.replace(/\s+/g, ' ').trim() : sl.id; });
+byId.title.name = 'Початок'; byId.hub.name = 'Карта влади'; byId.final.name = 'Фінал';
+MIN.forEach(function (m) { byId[m.id].name = m.ab; });
+S.forEach(function (sl) { var tg = document.createElement('div'); tg.className = 'tag'; tg.style.left = (sl.x * X) + 'px'; tg.style.top = (sl.y * Y - 150) + 'px'; tg.textContent = sl.name; world.appendChild(tg); });
+
+/* ===== шлях рішення: перемикач сценаріїв ===== */
+var scIdx = 0;
+function renderPath() {
+  var sc = document.getElementById('scn'), st = document.getElementById('stp');
+  sc.innerHTML = SC.map(function (s, i) { return '<button class="card ' + (i === scIdx ? 'y' : '') + '" data-sc="' + i + '" style="width:auto;padding:12px 22px"><div class="ct" style="font-size:24px">' + s.n + '</div></button>'; }).join('');
+  st.innerHTML = '<div class="flow">' + SC[scIdx].st.map(function (s, i) {
+    return (i ? '<div class="ln"></div>' : '') +
+      '<button class="card" data-go="' + s[1] + '" style="display:block;padding:22px 22px;min-height:600px"><div class="cs" style="margin:0 0 10px;font-size:24px">Крок ' + (i + 1) + ' · ' + s[2] + '</div><div class="ct" style="font-size:36px">' + s[0] + '</div><div class="cs" style="font-size:30px;margin-top:18px">' + s[3] + '</div></button>';
+  }).join('') + '</div>';
+}
+renderPath();
+document.addEventListener('click', function (e) {
+  if (ovOn) { var sl0 = e.target.closest('.slide'); if (sl0) goTo(sl0.id.slice(2), {force: true}); return; }
+  var tm = e.target.closest('.term');
+  if (tm) { showCloud(tm); return; }
+  var ag = e.target.closest('.agi');
+  if (ag && ag.closest('.slide').classList.contains('active')) { var a = AGINFO[+ag.dataset.a], h = a[2], tx; if (!h) tx = 'Керівника не підтверджено. Актуальні дані: ' + a[1]; else if (h.indexOf('утворено') > -1) tx = h; else if (h.indexOf('в.о. ') === 0) tx = 'Очолює (в.о.): ' + h.slice(5); else tx = 'Очолює: ' + h; showCloudText(ag, a[0], tx); return; }
+  var cm = e.target.closest('.cmt');
+  if (cm && cm.closest('.slide').classList.contains('active')) { var c = COMM[+cm.dataset.c]; showCloudText(cm, 'Комітет · ' + c[0], c[1]); return; }
+  if (!e.target.closest('#cloud')) hideCloud();
+  var fl = e.target.closest('.flip');
+  if (fl && !e.target.closest('[data-go]') && fl.closest('.slide').classList.contains('active')) { fl.classList.toggle('open'); return; }
+  var sb = e.target.closest('[data-sc]');
+  if (sb) { scIdx = +sb.dataset.sc; renderPath(); return; }
+  var b = e.target.closest('[data-go]');
+  if (!b) return;
+  var sl = b.closest('.slide');
+  if (sl && !sl.classList.contains('active')) return;
+  if (b.dataset.scn !== undefined) { scIdx = +b.dataset.scn; renderPath(); }
+  goTo(b.dataset.go);
+});
+
+/* ============== КАМЕРА ============== */
+var MOB = innerWidth <= 820;
+if (MOB) { document.documentElement.classList.add('mob'); document.documentElement.style.setProperty('--mw', (innerWidth / .6) + 'px'); document.documentElement.style.setProperty('--mh', (innerHeight / .6) + 'px'); }
+var cam = {x: 0, y: 0, s: 1}, cur = null, hist = [], anim = null;
+function baseScale() { return Math.min(innerWidth / 1920, innerHeight / 1080); }
+function ctr(id) { var s = byId[id]; return {x: s.x * X + 960, y: s.y * Y + 540}; }
+function apply() { if (MOB) return; world.style.transform = 'translate(' + (innerWidth / 2 - cam.x * cam.s) + 'px,' + (innerHeight / 2 - cam.y * cam.s) + 'px) scale(' + cam.s + ')'; }
+function setActive(id) { S.forEach(function (s) { s.el.classList.toggle('active', s.id === id); }); }
+var ovOn = false;
+function fly(tx, ty, ts, dipOn) {
+  if (MOB) { window.scrollTo(0, 0); return; }
+  if (anim) cancelAnimationFrame(anim);
+  var f = {x: cam.x, y: cam.y, s: cam.s};
+  var dist = Math.hypot(tx - f.x, ty - f.y);
+  var dur = Math.max(900, Math.min(1900, 700 + dist * 0.14));
+  var dip = dipOn ? Math.min(0.62, dist / 7000) : 0, t0 = null;
+  function step(t) {
+    if (t0 === null) t0 = t;
+    var p = Math.min(1, (t - t0) / dur), e = p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    cam.x = f.x + (tx - f.x) * e; cam.y = f.y + (ty - f.y) * e;
+    cam.s = (f.s + (ts - f.s) * e) * (1 - dip * Math.sin(Math.PI * p));
+    apply();
+    if (p < 1) anim = requestAnimationFrame(step); else anim = null;
+  }
+  anim = requestAnimationFrame(step);
+}
+function ovTarget() {
+  var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  S.forEach(function (sl) { minX = Math.min(minX, sl.x * X); maxX = Math.max(maxX, sl.x * X + 1920); minY = Math.min(minY, sl.y * Y - 170); maxY = Math.max(maxY, sl.y * Y + 1080); });
+  var w = maxX - minX, h = maxY - minY, sc = Math.min(innerWidth / (w * 1.04), (innerHeight - 74) / (h * 1.04));
+  return {x: (minX + maxX) / 2, y: (minY + maxY) / 2 + 30 / sc, s: sc};
+}
+function setOv(on) {
+  ovOn = on; world.classList.toggle('ov', on);
+  document.getElementById('bOv').textContent = on ? 'Закрити огляд' : 'Огляд';
+}
+function toggleOverview() {
+  if (!ovOn) { setOv(true); var o = ovTarget(); fly(o.x, o.y, o.s, false); }
+  else { setOv(false); var c = ctr(cur); fly(c.x, c.y, baseScale(), true); }
+}
+function goTo(id, opt) {
+  opt = opt || {};
+  if (!byId[id] || id === cur && !opt.force) return;
+  var from = cur, to = ctr(id), b = baseScale();
+  if (ovOn) setOv(false);
+  if (!opt.back && cur && cur !== id) hist.push(cur);
+  cur = id; setActive(id); onSlide(id); setFree(false);
+  try { history.replaceState(null, '', '#' + id); } catch (e) {}
+  if (MOB) { window.scrollTo(0, 0); return; }
+  if (opt.instant || !from) { if (anim) cancelAnimationFrame(anim); cam = {x: to.x, y: to.y, s: b}; apply(); return; }
+  fly(to.x, to.y, b, true);
+}
+
+/* ===== вільний масштаб і перетягування (тачпад: щипок і два пальці) ===== */
+var freeOn = false;
+function clearSel() { S.forEach(function (x) { x.el.classList.remove('sel'); }); }
+function setFree(on) { freeOn = on; world.classList.toggle('free', on); if (!on) clearSel(); var b = document.getElementById('bFit'); if (b) b.hidden = !on; }
+function fitSlide() { if (!cur) return; var c = ctr(cur); setFree(false); fly(c.x, c.y, baseScale(), false); }
+function zoomAt(px, py, s2) {
+  s2 = Math.max(0.04, Math.min(4, s2));
+  var wx = cam.x + (px - innerWidth / 2) / cam.s, wy = cam.y + (py - innerHeight / 2) / cam.s;
+  cam.s = s2; cam.x = wx - (px - innerWidth / 2) / s2; cam.y = wy - (py - innerHeight / 2) / s2; apply();
+}
+addEventListener('wheel', function (e) {
+  if (ovOn || (e.target.closest && e.target.closest('textarea,input,#cs-abs'))) return;
+  e.preventDefault();
+  if (anim) { cancelAnimationFrame(anim); anim = null; }
+  if (e.ctrlKey) zoomAt(e.clientX, e.clientY, cam.s * Math.exp(-e.deltaY * 0.012));
+  else { cam.x += e.deltaX / cam.s; cam.y += e.deltaY / cam.s; apply(); }
+  if (!freeOn) setFree(true);
+}, {passive: false});
+var gsS = 1;
+addEventListener('gesturestart', function (e) { e.preventDefault(); gsS = cam.s; });
+addEventListener('gesturechange', function (e) { e.preventDefault(); if (anim) { cancelAnimationFrame(anim); anim = null; } zoomAt(e.clientX || innerWidth / 2, e.clientY || innerHeight / 2, gsS * e.scale); if (!freeOn) setFree(true); });
+
+/* ===== навчання: як це працює ===== */
+(function () {
+  var box = document.getElementById('tour'), ring = box.querySelector('.tr'), bub = box.querySelector('.tb2'), i = 0, steps;
+  function build() {
+    steps = [
+      {t: 'Як це працює', s: 'Це інтерактивна карта влади. Рухайтесь слайдами по порядку або ходіть по карті самі. Покажу головне за хвилину.'},
+      {sel: '#bNext', t: 'Далі й назад', s: MOB ? 'Гортайте пальцем вліво й вправо або натискайте стрілки внизу.' : 'Клавіші стрілок, пробіл або ці кнопки: наступний і попередній слайд.'},
+      {sel: '#bMap', t: MOB ? 'Меню' : 'Карта', s: MOB ? 'Список усіх слайдів. Оберіть будь-який і одразу туди перейдете. Угорі є пункт «Карта влади».' : 'Одним натиском повертає на карту всієї влади. Звідси можна піти куди завгодно.'},
+      {sel: '#bOv', t: 'Огляд', s: 'Показує всі слайди одразу. Клацніть по будь-якому, щоб відкрити.', desk: 1},
+      {sel: '#bBack', t: 'Назад', s: 'Повертає туди, де ви були перед цим. Зручно після переходу за посиланням.'},
+      {t: 'Кнопки зі стрілкою', s: 'Білі кнопки зі стрілкою (→) ведуть на пов\'язаний слайд. Натискайте, щоб заглибитись.'},
+      {t: 'Підкреслені слова', s: MOB ? 'Торкніться підкресленого слова, і з\'явиться пояснення.' : 'Наведіть курсор на слово з пунктирним підкресленням, і з\'явиться пояснення.'},
+      {t: 'Питання й відповіді', s: 'Клацніть по картці з питанням, і вона покаже відповідь. Клацніть ще раз, щоб повернути питання.'},
+      {sel: '#bFs', t: 'Повний екран', s: 'Клавіша F вмикає повний екран. Клавіша Esc повертає на карту.', desk: 1}
+    ].filter(function (s) { return !(MOB && s.desk); });
+  }
+  function show() {
+    var s = steps[i], tg = s.sel ? document.querySelector(s.sel) : null, r = tg && tg.offsetParent !== null ? tg.getBoundingClientRect() : null;
+    var last = i === steps.length - 1;
+    bub.innerHTML = '<div class="tt">' + s.t + '</div><div>' + s.s + '</div><div class="tn"><span class="dots">' + steps.map(function (_, k) { return k === i ? '●' : '○'; }).join('') + '</span>' + (last ? '' : '<button class="sk" data-t="skip">Пропустити</button>') + '<button data-t="next">' + (last ? 'Готово' : 'Далі') + '</button></div>';
+    var W = innerWidth, H = innerHeight, bw = bub.offsetWidth || 440, bh = bub.offsetHeight || 200;
+    if (r) {
+      var p = 8; ring.style.cssText = 'left:' + (r.left - p) + 'px;top:' + (r.top - p) + 'px;width:' + (r.width + 2 * p) + 'px;height:' + (r.height + 2 * p) + 'px;opacity:1';
+      var left = Math.max(16, Math.min(W - bw - 16, r.left + r.width / 2 - bw / 2)), top = r.top > H / 2 ? r.top - bh - 24 : r.bottom + 24;
+      bub.style.left = left + 'px'; bub.style.top = Math.max(16, top) + 'px';
+    } else {
+      ring.style.cssText = 'left:' + (W / 2) + 'px;top:' + (H / 2) + 'px;width:0;height:0;opacity:1';
+      bub.style.left = Math.max(16, (W - bw) / 2) + 'px'; bub.style.top = Math.max(16, (H - bh) / 2 - 20) + 'px';
+    }
+  }
+  function open() { build(); i = 0; box.classList.add('on'); show(); }
+  function close() { box.classList.remove('on'); try { localStorage.setItem('derzhTour', '1'); } catch (e) {} }
+  bub.addEventListener('click', function (e) { var b = e.target.closest('[data-t]'); if (!b) return; if (b.dataset.t === 'skip') return close(); if (i >= steps.length - 1) return close(); i++; show(); });
+  box.addEventListener('click', function (e) { if (e.target === box) close(); });
+  document.getElementById('bHelp').onclick = open;
+  addEventListener('resize', function () { if (box.classList.contains('on')) show(); });
+  var seen = /notour/.test(location.search); try { seen = seen || localStorage.getItem('derzhTour') === '1'; } catch (e) {}
+  if (!seen) { (function wait() { if (document.getElementById('gate')) return setTimeout(wait, 400); setTimeout(open, 500); })(); }
+})();
+
+if (MOB) (function () {
+  var I = {
+    bBack: '<path d="M10 6L4 12l6 6"/><path d="M4 12h9a6 6 0 016 6"/>',
+    bMap: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    bPrev: '<path d="M15 5l-7 7 7 7"/>', bNext: '<path d="M9 5l7 7-7 7"/>',
+    bHelp: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.6a2.4 2.4 0 114.2 1.6c-.9.9-1.8 1.2-1.8 2.7"/><path d="M12 17.3h.01"/>'};
+  Object.keys(I).forEach(function (id) { var b = document.getElementById(id); if (b) b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + I[id] + '</svg>'; });
+  var bar = document.createElement('div'); bar.id = 'mprog'; document.body.appendChild(bar);
+  window.mobProg = function () { bar.style.width = ((lastTour + 1) / TOUR.length * 100) + '%'; };
+})();
+document.getElementById('bFit').onclick = fitSlide;
+/* свайпи на телефоні — у блоці «мобільні анімації» нижче */
+/* ===== вибір слайда у вільному режимі: клік виділяє, подвійний клік (або Enter) відкриває ===== */
+var selSlide = null, INTER = 'button,[data-go],[data-act],.term,.flip,.agi,.cmt,input,textarea,label,[data-sc],a,select';
+function slideOf(t) { var el = t && t.closest && t.closest('.slide'); return el ? el.id.slice(2) : null; }
+document.addEventListener('click', function (e) {
+  if (!freeOn || ovOn || e.target.closest(INTER)) return;
+  var id = slideOf(e.target); if (!id) return;
+  clearSel(); byId[id].el.classList.add('sel'); selSlide = id;
+});
+document.addEventListener('dblclick', function (e) {
+  if (!freeOn || ovOn || e.target.closest(INTER)) return;
+  var id = slideOf(e.target); if (id) { e.preventDefault(); goTo(id, {force: true}); }
+});
+document.addEventListener('contextmenu', function (e) {
+  if (!freeOn || ovOn) return;
+  var id = slideOf(e.target); if (id) { e.preventDefault(); goTo(id, {force: true}); }
+});
+
+function back() { if (hist.length) { var id = hist.pop(); goTo(id, {back: true}); } else goTo('hub', {back: true}); }
+function updateBack() {
+  var prev = hist.length ? byId[hist[hist.length - 1]].name : null;
+  if (prev && prev.length > 22) prev = prev.slice(0, 21) + '…';
+  if (!MOB) document.getElementById('bBack').textContent = '↩ ' + (prev ? prev : 'Назад');
+}
+document.getElementById('bMap').onclick = function () { goTo('hub'); };
+if (MOB) (function () {
+  var m = document.createElement('div'); m.id = 'mmenu'; document.body.appendChild(m);
+  function build() {
+    var ids = TOUR.filter(function (i) { return byId[i]; });
+    m.innerHTML = '<div class="mh"><b>Меню</b><button class="mx2" data-m="x" aria-label="Закрити">✕</button></div>' +
+      '<button class="mi big' + (cur === 'hub' ? ' cur' : '') + '" data-m="hub">Карта влади</button>' +
+      ids.map(function (id, k) { return '<button class="mi' + (id === cur ? ' cur' : '') + '" data-m="' + id + '"><span>' + (k + 1) + '</span>' + byId[id].name + '</button>'; }).join('');
+  }
+  m.addEventListener('click', function (e) { var b = e.target.closest('[data-m]'); if (!b) return; m.classList.remove('on'); if (b.dataset.m !== 'x') goTo(b.dataset.m, {force: true}); });
+  document.getElementById('bMap').onclick = function () { build(); m.classList.add('on'); var c = m.querySelector('.cur'); if (c) c.scrollIntoView({block: 'center'}); };
+  document.getElementById('bMap').title = 'Меню';
+  document.getElementById('bMap').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+})();
+
+document.getElementById('bBack').onclick = back;
+document.getElementById('bOv').onclick = toggleOverview;
+document.getElementById('bPrev').onclick = function () { tourStep(-1); };
+document.getElementById('bNext').onclick = function () { tourStep(1); };
+document.getElementById('bFs').onclick = function () {
+  var d = document.documentElement;
+  if (!document.fullscreenElement) { if (d.requestFullscreen) d.requestFullscreen(); } else if (document.exitFullscreen) document.exitFullscreen();
+};
+document.addEventListener('keydown', function (e) {
+  if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName || '')) return;
+  var k = e.key;
+  if (k === '0') { fitSlide(); return; }
+  if (k === 'Enter' && freeOn && selSlide) { e.preventDefault(); goTo(selSlide, {force: true}); return; }
+  if (k === 'Escape') { if (ovOn) toggleOverview(); else if (cloud.style.display === 'block') hideCloud(); else goTo('hub'); }
+  else if (k === 'o' || k === 'O' || k === 'щ' || k === 'Щ') toggleOverview();
+  else if (k === 'ArrowLeft' && e.altKey) { e.preventDefault(); back(); }
+  else if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') { e.preventDefault(); tourStep(1); }
+  else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); tourStep(-1); }
+  else if (k === 'Backspace') { e.preventDefault(); back(); }
+  else if (k === 'Home') goTo('hub');
+  else if (k === 'f' || k === 'F' || k === 'а' || k === 'А') document.getElementById('bFs').click();
+});
+addEventListener('resize', function () { if (anim) return; if (ovOn) { var o = ovTarget(); cam = {x: o.x, y: o.y, s: o.s}; apply(); } else { var c = ctr(cur); cam = {x: c.x, y: c.y, s: baseScale()}; apply(); } });
+
+/* ===== сценарій, прогрес, хмаринки ===== */
+var lastTour = 0;
+var cloud = document.getElementById('cloud');
+function tourStep(d) { var i = lastTour + d; if (i < 0 || i >= TOUR.length) return; goTo(TOUR[i]); }
+function onSlide(id) {
+  var ti = TOUR.indexOf(id); if (ti > -1) lastTour = ti;
+  document.getElementById('prog').textContent = (lastTour + 1) + ' / ' + TOUR.length;
+  if (window.mobProg) window.mobProg();
+  hideCloud(); updateBack();
+}
+
+var GL = [
+ ['450 народних депутат', '450 депутатів, а працює менше', 'Конституція визначає 450 депутатів. Зараз у Раді близько 390. 26 мандатів вакантні з 2019 року, бо в Криму й окупованій частині Донбасу не було виборів. Ще частина місць порожня, бо депутати склали мандат або померли, а довибори в мажоритарних округах під час воєнного стану не проводять. Закони ухвалюють 226 голосами від конституційного складу, тобто від 450.'],
+ ['вето', 'Вето', 'Президент не підписує закон і повертає його Раді з пропозиціями. Рада може подолати вето двома третинами голосів (300).'],
+ ['імпічмент', 'Імпічмент', 'Процедура усунення Президента з посади за державну зраду чи інший злочин. Рішення ухвалює Рада щонайменше трьома чвертями голосів після висновків Конституційного й Верховного судів.'],
+ ['законопроєкт', 'Законопроєкт', 'Пропозиція закону. Стає законом, коли її ухвалить Рада й підпише Президент.'],
+ ['постанов', 'Постанова', 'Рішення Кабміну, обов\'язкове до виконання. Нижче за закон і указ Президента. Наприклад, порядок виплати допомоги.'],
+ ['указ', 'Указ', 'Рішення Президента, обов\'язкове до виконання. Наприклад, указ про введення воєнного стану.'],
+ ['наказ', 'Наказ', 'Рішення міністра для підпорядкованих органів і закладів. Не може суперечити закону й постанові уряду.'],
+ ['касаці', 'Касація', 'Остання перевірка справи у Верховному Суді: чи правильно нижчі суди застосували закон. Нових доказів не збирають.'],
+ ['апеляці', 'Апеляція', 'Скарга на рішення суду першої інстанції. Вищий суд переглядає справу.'],
+ ['інстанці', 'Інстанція', 'Рівень суду. Перша розглядає справу вперше, апеляційна перевіряє її, касаційна дивиться лише на застосування закону.'],
+ ['референдум', 'Референдум', 'Голосування, на якому народ сам вирішує важливе питання.'],
+ ['петиці', 'Петиція', 'Звернення до влади, яке підтримують підписами. Для Президента, Ради й Кабміну потрібно 25 000 підписів за 3 місяці.'],
+ ['бюджет участі', 'Бюджет участі', 'Частина місцевого бюджету, на яку жителі самі подають проєкти й голосують за них.'],
+ ['субвенці', 'Субвенція', 'Гроші з державного бюджету місцевим бюджетам на конкретну мету.'],
+ ['дотаці', 'Дотація', 'Гроші з державного бюджету місцевим бюджетам без жорсткої мети, щоб вирівняти можливості громад.'],
+ ['комунальн', 'Комунальна власність', 'Майно громади: школи, садочки, комунальні підприємства. Ним керує місцева рада.'],
+ ['недовір', 'Недовіра уряду', 'Рішення Ради більшістю від складу, після якого уряд іде у відставку.'],
+ ['фракці', 'Фракція', 'Група депутатів, які об\'єдналися за партією чи списком.'],
+ ['комітет', 'Комітет', 'Група депутатів, яка готує законопроєкти з певної теми, наприклад з освіти чи бюджету.'],
+ ['мобілізац', 'Мобілізація', 'Призов громадян і ресурсів для оборони. Оголошується указом Президента, закон Ради його затверджує.'],
+ ['воєнний стан', 'Воєнний стан', 'Особливий режим на час збройної агресії. Обмежує окремі права, дозволяє військові адміністрації, зупиняє вибори. Вводить Президент указом, затверджує Рада.'],
+ ['ТЦК', 'ТЦК та СП', 'Територіальні центри комплектування та соціальної підтримки. Ведуть військовий облік і організовують призов.', 1],
+ ['контррозвід', 'Контррозвідка', 'Захист держави від шпигунства, диверсій і розвідки ворога.'],
+ ['ДРАЦС', 'ДРАЦС', 'Державна реєстрація актів цивільного стану: народження, шлюб, смерть.', 1],
+ ['пробаці', 'Пробація', 'Нагляд і соціальна робота із засудженими без ув\'язнення.'],
+ ['неформальн', 'Неформальна освіта', 'Навчання поза школою й університетом, яке не дає державного диплома: курси, програми, академії.'],
+ ['конституційн\\p{L}* скарг', 'Конституційна скарга', 'Скарга людини до Конституційного Суду, що закон, застосований у її справі, суперечить Конституції.'],
+ ['ОВА', 'ОВА', 'Обласна військова адміністрація: у воєнний час очолює державну владу в області з розширеними повноваженнями.', 1],
+ ['ОДА', 'ОДА', 'Обласна державна адміністрація: виконавча влада в області. Голову призначає Президент.', 1],
+ ['ВРП', 'ВРП', 'Вища рада правосуддя. Вносить подання про призначення суддів, розглядає їх звільнення й дисципліну.', 1],
+ ['ВККС', 'ВККС', 'Вища кваліфікаційна комісія суддів. Оцінює кандидатів у судді.', 1],
+ ['ЄСПЛ', 'ЄСПЛ', 'Європейський суд з прав людини у Страсбурзі. Розглядає скарги на порушення Конвенції, коли національні суди вже пройдено.', 1],
+ ['ЦОВВ', 'ЦОВВ', 'Центральний орган виконавчої влади: міністерство, служба, агентство чи інспекція.', 1],
+ ['держбюджет', 'Державний бюджет', 'Річний фінансовий план держави: скільки грошей збирають і на що витрачають. Його ухвалює Рада законом.'],
+ ['цивільного захисту', 'Цивільний захист', 'Захист людей і майна від надзвичайних ситуацій: рятувальники, укриття, евакуація.'],
+ ['запит\\p{L}* на публічну інформацію', 'Запит на публічну інформацію', 'Звернення до органу влади по документи чи дані. Відповідь потрібно дати протягом 5 робочих днів.'],
+ ['кадастр', 'Кадастр', 'Державний реєстр земельних ділянок з даними про межі, власників і призначення.'],
+ ['правнич\\p{L}* допомог', 'Правнича допомога', 'Юридична допомога. Безоплатну надає держава людям, які мають на неї право.']
+];
+var GLR = GL.map(function (g) { return new RegExp('(?<![\\p{L}\'’])(?:' + g[0] + ')[\\p{L}\'’]*', g[3] ? 'u' : 'iu'); });
+var SKIP = 'button,.ct,.title,.rubric,h1,h2,.lbl,th,svg,.flip,#scn,.dv,.hl,.q';
+function addTerms() {
+  S.forEach(function (sl) {
+    if (['title', 'hub', 'agencies', 'questions'].indexOf(sl.id) > -1) return;
+    var used = {}, count = 0, nodes = [], n, w = document.createTreeWalker(sl.el, NodeFilter.SHOW_TEXT, null);
+    while ((n = w.nextNode())) nodes.push(n);
+    nodes.forEach(function (node) {
+      if (count >= 5) return;
+      var par = node.parentElement; if (!par || par.closest(SKIP)) return;
+      var text = node.nodeValue, frag = null;
+      for (;;) {
+        var best = null;
+        GLR.forEach(function (re, i) { if (used[i]) return; var m = re.exec(text); if (m && (!best || m.index < best.m.index)) best = {i: i, m: m}; });
+        if (!best || count >= 5) break;
+        frag = frag || document.createDocumentFragment();
+        frag.appendChild(document.createTextNode(text.slice(0, best.m.index)));
+        var sp = document.createElement('span'); sp.className = 'term'; sp.dataset.g = best.i; sp.textContent = best.m[0];
+        frag.appendChild(sp); used[best.i] = 1; count++;
+        text = text.slice(best.m.index + best.m[0].length);
+      }
+      if (frag) { frag.appendChild(document.createTextNode(text)); par.replaceChild(frag, node); }
+    });
+  });
+}
+function hideCloud() { cloud.style.display = 'none'; }
+function showCloud(sp) { var g = GL[+sp.dataset.g]; showCloudText(sp, g[1], g[2]); }
+function showCloudText(sp, title, text) {
+  cloud.innerHTML = '<div class="cl">' + title + '</div>' + text;
+  cloud.style.display = 'block';
+  var r = sp.getBoundingClientRect(), cw = cloud.offsetWidth, ch = cloud.offsetHeight;
+  var x = Math.min(Math.max(12, r.left + r.width / 2 - cw / 2), innerWidth - cw - 12);
+  var below = r.bottom + ch + 34 < innerHeight - 70;
+  var y = below ? r.bottom + 24 : r.top - ch - 24;
+  cloud.className = below ? 'dn' : 'up';
+  cloud.style.left = x + 'px'; cloud.style.top = Math.max(8, y) + 'px';
+  cloud.style.setProperty('--tx', Math.min(Math.max(20, r.left + r.width / 2 - x - 14), cw - 48) + 'px');
+}
+addTerms();
+
+
+/* ===== розподіл на групи (кейс) ===== */
+var CS_STUD = [];
+var CS_BOYS = [];
+var csG = 7, csAbsent = {}, csView = 'list';
+function csStore(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+try { csAbsent = JSON.parse(csStore('hvylyaAbsent') || '{}') || {}; } catch (e) { csAbsent = {}; }
+function csShuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function csPresent() { return CS_STUD.filter(function (n) { return !csAbsent[n]; }); }
+function csPl(n) { var m = n % 10, h = n % 100; return n + (m === 1 && h !== 11 ? ' людина' : (m >= 2 && m <= 4 && (h < 12 || h > 14) ? ' людини' : ' людей')); }
+function csChip(n) { return '<span class="chip2" data-n="' + n + '">' + n + '</span>'; }
+function csFit() {
+  var g = document.getElementById('cs-grid'); if (!g || !g.clientHeight) return;
+  var k = 1; g.style.setProperty('--k', k);
+  while (k > 0.5 && (g.scrollHeight > g.clientHeight + 1 || g.scrollWidth > g.clientWidth + 1)) { k -= 0.04; g.style.setProperty('--k', k.toFixed(2)); }
+}
+function csMeta() {
+  document.getElementById('cs-meta').textContent = 'Присутні ' + csPresent().length + ' з ' + CS_STUD.length;
+  document.getElementById('cs-g').textContent = csG;
+  document.getElementById('cs-list').hidden = csView === 'list';
+  document.getElementById('cs-go').textContent = csView === 'list' ? 'Розподілити' : 'Ще раз';
+}
+function csDrawList() {
+  csView = 'list'; var g = document.getElementById('cs-grid'); g.className = 'pool'; g.style.gridTemplateColumns = '';
+  g.innerHTML = csPresent().map(csChip).join(''); csMeta(); csFit();
+}
+function csDrawGroups(groups) {
+  csView = 'groups'; var g = document.getElementById('cs-grid'), n = groups.length;
+  g.className = 'gr'; g.style.gridTemplateColumns = 'repeat(' + Math.min(4, Math.ceil(n / 2)) + ',minmax(0,1fr))';
+  var tk = []; for (var i = 0; i < n; i++) tk.push([]); TASKS.forEach(function (t, k) { tk[k % n].push(k); });
+  g.innerHTML = groups.map(function (m, i) {
+    return '<div class="cg"><h3>Група ' + (i + 1) + '<span>— ' + csPl(m.length) + '</span></h3><div class="cb">' + m.map(csChip).join('') + '</div><div class="ts">' +
+      tk[i].map(function (ti) { return '<div><b>№' + (ti + 1) + '</b> ' + TASKS[ti][0] + '</div>'; }).join('') + '</div></div>';
+  }).join('');
+  csMeta(); csFit();
+}
+function csMake() {
+  var n = Math.max(2, Math.min(12, csG)), order = csShuffle(csPresent()), groups = [], i;
+  if (!order.length) return;
+  for (i = 0; i < n; i++) groups.push([]);
+  var gi = csShuffle(groups.map(function (_, k) { return k; }));
+  order.filter(function (p) { return CS_BOYS.indexOf(p) > -1; }).forEach(function (p, k) { groups[gi[k % n]].push(p); });
+  order.filter(function (p) { return CS_BOYS.indexOf(p) < 0; }).forEach(function (p) {
+    var min = Math.min.apply(null, groups.map(function (x) { return x.length; }));
+    var cand = groups.filter(function (x) { return x.length === min; });
+    cand[Math.floor(Math.random() * cand.length)].push(p);
+  });
+  groups.forEach(function (x) { x.sort(function (a, b) { return a.localeCompare(b, 'uk'); }); });
+  var grid = document.getElementById('cs-grid');
+  csDrawGroups(groups);
+  csStore('hvylyaGroups', JSON.stringify(groups));
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var rank = {}; order.forEach(function (nm, k) { rank[nm] = k; });
+  var step = Math.min(90, 3000 / order.length);
+  grid.querySelectorAll('.cg').forEach(function (c, k) { if (c.animate) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: k * 60, fill: 'backwards' }); });
+  grid.querySelectorAll('.chip2').forEach(function (c) {
+    if (!c.animate) return;
+    c.animate([{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'none' }], { duration: 450, delay: 500 + rank[c.dataset.n] * step, easing: 'ease-out', fill: 'backwards' });
+  });
+}
+(function () {
+  var nm = document.getElementById('cs-names'); if (!nm) return;
+  nm.innerHTML = CS_STUD.map(function (s, i) { return '<label><input type="checkbox" data-st="' + i + '"' + (csAbsent[s] ? '' : ' checked') + '>' + s + '</label>'; }).join('');
+  nm.addEventListener('change', function (e) { var c = e.target.closest('[data-st]'); if (!c) return; var s = CS_STUD[+c.dataset.st]; if (c.checked) delete csAbsent[s]; else csAbsent[s] = 1; csStore('hvylyaAbsent', JSON.stringify(csAbsent)); });
+})();
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-act]'); if (!b) return;
+  var a = b.dataset.act;
+  if (a === 'gm' || a === 'gp') { csG = Math.max(2, Math.min(12, csG + (a === 'gp' ? 1 : -1))); document.getElementById('cs-g').textContent = csG; if (csView === 'groups') csMake(); }
+  else if (a === 'split') csMake();
+  else if (a === 'list') csDrawList();
+  else if (a === 'abs') document.getElementById('cs-abs').hidden = false;
+  else if (a === 'absdone') { document.getElementById('cs-abs').hidden = true; csDrawList(); }
+});
+csDrawList();
+window.addEventListener('resize', csFit);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(csFit);
+
+/* ===== таймер практикуму ===== */
+var tmEnd = 0, tmLeft = 0, tmRun = 0, tmInt = null;
+function tmMin() { return Math.max(1, Math.min(180, parseInt(document.getElementById('cs-min').value, 10) || 15)); }
+function tmFmt(sec) { sec = Math.max(0, Math.ceil(sec)); var m = Math.floor(sec / 60), r = sec % 60; return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r; }
+function tmShow(sec) { var el = document.getElementById('cs-time'); el.textContent = tmFmt(sec); }
+function tmBeep() {
+  try { var C = window.AudioContext || window.webkitAudioContext, a = new C(); [0, .35, .7].forEach(function (d) { var o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.18, a.currentTime + d); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + d + .28); o.start(a.currentTime + d); o.stop(a.currentTime + d + .3); }); } catch (e) {}
+}
+function tmTick() {
+  var left = (tmEnd - Date.now()) / 1000; tmLeft = left; tmShow(left);
+  if (left <= 0) { clearInterval(tmInt); tmInt = null; tmRun = 0; tmLeft = 0; document.getElementById('cs-tm').classList.remove('started'); document.getElementById('cs-time').classList.add('end'); document.getElementById('cs-tmgo').textContent = 'Старт'; tmBeep(); }
+}
+function tmReset() { document.getElementById('cs-tm').classList.remove('started'); clearInterval(tmInt); tmInt = null; tmRun = 0; tmLeft = tmMin() * 60; tmShow(tmLeft); var t = document.getElementById('cs-time'); t.classList.remove('end'); document.getElementById('cs-tmgo').textContent = 'Старт'; }
+function tmGo() {
+  var btn = document.getElementById('cs-tmgo'), t = document.getElementById('cs-time');
+  if (tmRun) { tmLeft = (tmEnd - Date.now()) / 1000; clearInterval(tmInt); tmInt = null; tmRun = 0; btn.textContent = 'Далі'; return; }
+  t.classList.remove('end'); document.getElementById('cs-tm').classList.add('started');
+  if (tmLeft <= 0) tmLeft = tmMin() * 60;
+  tmEnd = Date.now() + tmLeft * 1000; tmRun = 1; btn.textContent = 'Пауза'; tmTick(); tmInt = setInterval(tmTick, 250);
+}
+document.getElementById('cs-min').addEventListener('input', function () { if (!tmRun) tmReset(); });
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act, inp = document.getElementById('cs-min');
+  if (a === 'tmm' || a === 'tmp') { inp.value = Math.max(1, Math.min(180, tmMin() + (a === 'tmp' ? 1 : -1))); if (!tmRun) tmReset(); }
+  else if (a === 'tmgo') tmGo();
+  else if (a === 'tmrst') tmReset();
+});
+tmReset();
+
+if (MOB) document.querySelectorAll('.slide [style*="grid-template-columns"]').forEach(function (e) {
+  if (e.classList.contains('mx')) return;
+  var v = e.style.gridTemplateColumns, m = /repeat\((\d+)/.exec(v), n = m ? +m[1] : v.split(/\s+/).length;
+  e.style.setProperty('grid-template-columns', n >= 5 ? 'repeat(4,minmax(0,1fr))' : 'minmax(0,1fr)', 'important');
+});
+var start = (location.hash || '').slice(1);
+goTo(byId[start] ? start : 'title', {instant: true});
+
+/* ===== перевірка переповнення (для розробки) ===== */
+window.checkOverflow = function () {
+  var bad = [];
+  S.forEach(function (s) {
+    var sr = s.el.getBoundingClientRect(), k = sr.width / 1920;
+    s.el.querySelectorAll('*').forEach(function (el) {
+      if (el.closest('svg') || el.tagName === 'IMG') return;
+      var r = el.getBoundingClientRect(); if (!r.width) return;
+      var l = (r.left - sr.left) / k, t = (r.top - sr.top) / k, rr = (r.right - sr.left) / k, bb = (r.bottom - sr.top) / k;
+      if (rr > 1924 || bb > 1004 || l < -4 || t < -4) bad.push(s.id + ': ' + el.tagName + '.' + el.className + ' [' + Math.round(l) + ',' + Math.round(t) + ',' + Math.round(rr) + ',' + Math.round(bb) + '] ' + (el.textContent || '').slice(0, 30));
+    });
+  });
+  return bad;
+};
+</script>
+<style>
+/* ===== МОБІЛЬНІ АНІМАЦІЇ (сайт УАЛ Львів): переліт камери, свайп, карта слайдів ===== */
+.mob #bSite{display:none!important}
+html.mob #hud{grid-template-columns:repeat(6,1fr)}
+html.mob #hud #bOv{display:flex!important}
+.mob #view{position:relative!important;z-index:1;transform-origin:0 0}
+#mroute{display:none;position:fixed;inset:0;z-index:0;pointer-events:none;width:100%;height:100%}
+#mroute.on{display:block}
+#mroute line{stroke:#e4f04a;stroke-width:4;stroke-dasharray:12 10;stroke-linecap:round}
+#mroute circle{fill:#e4f04a}
+#mfly{display:none;position:fixed;inset:0;z-index:15;pointer-events:none;overflow:hidden}
+#mfly.on{display:block}
+#mfly .wrap{position:absolute;left:0;right:0;top:0}
+.mob .slide.active{box-shadow:0 0 0 3px rgba(255,255,255,.0)}
+html.mflying{overflow:hidden!important}
+html.mflying body{pointer-events:none}
+html.mflying .slide.blue{outline:6px solid #fff!important}
+html.mflying .slide.white{outline:6px solid #e4f04a!important}
+@keyframes mpop{from{opacity:0;transform:scale(.86) translateY(10px)}to{opacity:1;transform:none}}
+.mob #cloud{animation:mpop .22s ease-out;transform-origin:50% 0}
+/* карта слайдів */
+#mmap{display:none;position:fixed;inset:0;z-index:45;background:var(--blue);touch-action:none}
+#mmap.on{display:block}
+#mmap svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#mmap .mmh{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;padding:16px 18px 30px;background:linear-gradient(var(--blue) 60%,rgba(108,111,224,0));pointer-events:none}
+#mmap .mmh b{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase;font-size:24px}
+#mmap .mmh button{pointer-events:auto;width:48px;height:48px;border-radius:16px;background:#fff;color:var(--blue);font-size:24px;display:flex;align-items:center;justify-content:center}
+#mmap .mmt{position:absolute;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;pointer-events:none}
+#mmap .mmt span{flex:1;font-size:15px;line-height:1.2;background:rgba(23,24,44,.35);border-radius:16px;padding:10px 14px}
+#mmap .mmt button{pointer-events:auto;font-family:"Unbounded",sans-serif;text-transform:uppercase;font-size:15px;padding:12px 16px;border-radius:999px;background:var(--yellow);color:var(--blue);white-space:nowrap}
+#mmap .r{stroke-width:6}
+#mmap .rt{font-family:"Unbounded",sans-serif;font-weight:500;text-transform:uppercase}
+#mmap .rl{stroke:#e4f04a;stroke-width:16}
+#mmap .cur .r{stroke:#e4f04a!important;stroke-width:60}
+#mmenu .mi.mapb{background:var(--yellow);font-family:"Unbounded",sans-serif;text-transform:uppercase;font-size:20px}
+#mmenu .msite{display:block;color:#fff;font-size:16px;margin:0 0 12px;opacity:.9}
+</style>
+<script>
+/* ===== МОБІЛЬНІ АНІМАЦІЇ ===== */
+if (MOB) (function () {
+  var RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var root = document.documentElement, view = document.getElementById('view');
+  var NS = 'http://www.w3.org/2000/svg';
+  var fly = document.createElement('div'); fly.id = 'mfly'; document.body.appendChild(fly);
+  var route = document.createElementNS(NS, 'svg'); route.id = 'mroute'; document.body.insertBefore(route, document.body.firstChild);
+  var orig = goTo, run = null, swipe = null;
+  var ease = function (p) { return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
+
+  /* поява карток на новому слайді */
+  function stagger(el, delay) {
+    if (RM || !el.animate) return;
+    var H = innerHeight, k = 0;
+    el.querySelectorAll('.rubric,.title,.sub,h1,.area>*,.card,.row,li,.pyr>div,.lbl,.dv').forEach(function (x) {
+      if (k > 26) return; var r = x.getBoundingClientRect(); if (!r.height || r.top > H * 1.1) return;
+      x.animate([{opacity: 0, transform: 'translateY(22px)'}, {opacity: 1, transform: 'none'}], {duration: 420, delay: delay + k * 38, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards'});
+      k++;
+    });
+  }
+  function finish() {
+    if (!run) return;
+    cancelAnimationFrame(run.raf); fly.innerHTML = ''; fly.classList.remove('on'); route.classList.remove('on'); route.innerHTML = '';
+    view.style.transform = ''; view.style.transformOrigin = ''; root.classList.remove('mflying'); run = null;
+  }
+  /* переліт камери між двома слайдами (як на ПК, але для телефона) */
+  function flight(clone, scrollY0, ux, uy, steps, s0, cx0) {
+    var W = innerWidth, H = innerHeight;
+    var wrap = document.createElement('div');
+    wrap.className = 'wrap'; wrap.style.top = (-scrollY0) + 'px'; wrap.style.transformOrigin = (W / 2) + 'px ' + (H / 2 + scrollY0) + 'px';
+    clone.querySelectorAll('[id]').forEach(function (x) { x.removeAttribute('id'); });
+    wrap.appendChild(clone); fly.appendChild(wrap); fly.classList.add('on');
+    view.style.transformOrigin = (W / 2) + 'px ' + (H / 2) + 'px';
+    var k = Math.min(2.4, 1 + .35 * Math.log2(1 + steps));
+    var N = {x: ux * W * 1.14 * k, y: uy * H * 1.1 * k};
+    var dip = Math.min(.5, .24 + .07 * steps), dur = Math.min(1250, 640 + 150 * steps);
+    route.innerHTML = '<line/><circle r="7"/><circle r="7"/>'; route.classList.add('on');
+    var ln = route.firstChild, c1 = ln.nextSibling, c2 = c1.nextSibling;
+    var c0 = {x: cx0 || 0, y: 0}, t0 = null;
+    root.classList.add('mflying');
+    run = {};
+    function frame(t) {
+      if (t0 === null) t0 = t;
+      var p = Math.min(1, (t - t0) / dur), e = ease(p);
+      var cam = {x: c0.x + (N.x - c0.x) * e, y: c0.y + (N.y - c0.y) * e};
+      var s = (s0 + (1 - s0) * e) * (1 - dip * Math.sin(Math.PI * p));
+      wrap.style.transform = 'translate(' + (-cam.x * s) + 'px,' + (-cam.y * s) + 'px) scale(' + s + ')';
+      view.style.transform = 'translate(' + ((N.x - cam.x) * s) + 'px,' + ((N.y - cam.y) * s) + 'px) scale(' + s + ')';
+      var ax = W / 2 - cam.x * s, ay = H / 2 - cam.y * s, bx = W / 2 + (N.x - cam.x) * s, by = H / 2 + (N.y - cam.y) * s;
+      ln.setAttribute('x1', ax); ln.setAttribute('y1', ay); ln.setAttribute('x2', bx); ln.setAttribute('y2', by);
+      c1.setAttribute('cx', ax); c1.setAttribute('cy', ay); c2.setAttribute('cx', bx); c2.setAttribute('cy', by);
+      if (p < 1) run.raf = requestAnimationFrame(frame); else finish();
+    }
+    run.raf = requestAnimationFrame(frame);
+    return dur;
+  }
+  /* наближення з карти: слайд «виростає» з мініатюри */
+  function zoomIn(el) {
+    if (RM || !view.animate) return;
+    view.style.transformOrigin = (innerWidth / 2) + 'px ' + (innerHeight / 2) + 'px';
+    view.animate([{transform: 'scale(.3)', opacity: 0}, {transform: 'none', opacity: 1}], {duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)'});
+    stagger(el, 260);
+  }
+
+  window.goTo = goTo = function (id, opt) {
+    opt = opt || {};
+    finish();
+    if (!byId[id] || (id === cur && !opt.force)) { if (swipe) snapBack(); swipe = null; return orig(id, opt); }
+    var from = cur, sw = swipe; swipe = null;
+    if (RM || !from || opt.instant || from === id || opt.fromMap) { orig(id, opt); if (opt.fromMap) zoomIn(byId[id].el); return; }
+    var oldEl = byId[from].el, y0 = scrollY;
+    var a = byId[from], b = byId[id], dx = (b.x - a.x) * X, dy = (b.y - a.y) * Y, len = Math.hypot(dx, dy) || 1;
+    var steps = Math.hypot(b.x - a.x, b.y - a.y);
+    var ux = dx / len, uy = dy / len, s0 = 1, cx0 = 0;
+    if (sw) { ux = sw.dir; uy = 0; s0 = sw.s; cx0 = -sw.x; steps = 1; }
+    var snap = oldEl.cloneNode(true);
+    orig(id, opt);
+    var dur = flight(snap, y0, ux, uy, steps, s0, cx0);
+    stagger(byId[id].el, dur * .5);
+  };
+
+  /* свайп: слайд їде за пальцем */
+  var sx = 0, sy = 0, st = 0, mode = 0, dragX = 0, dragS = 1;
+  var NOSW = 'table,.cin,input,textarea,#scn,#mmenu,#mmap,#tour,#cloud,#hud,.agencies';
+  function setDrag(x) {
+    var W = innerWidth, i = lastTour, d = x;
+    if ((d > 0 && i <= 0) || (d < 0 && i >= TOUR.length - 1)) d = d / 3;
+    dragX = d; dragS = 1 - Math.min(.12, Math.abs(d) / W * .16);
+    view.style.transformOrigin = (W / 2) + 'px ' + (scrollY + innerHeight / 2) + 'px';
+    view.style.transform = 'translateX(' + d + 'px) scale(' + dragS + ')';
+  }
+  function snapBack() {
+    if (!view.animate || RM) { view.style.transform = ''; return; }
+    var from = view.style.transform; view.style.transform = '';
+    view.animate([{transform: from}, {transform: 'none'}], {duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)'});
+  }
+  document.addEventListener('touchstart', function (e) {
+    mode = 0; sx = 0;
+    if (e.touches.length !== 1 || run || (e.target.closest && e.target.closest(NOSW))) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+  }, {passive: true});
+  document.addEventListener('touchmove', function (e) {
+    if (!sx || e.touches.length !== 1) return;
+    var dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+    if (!mode) { if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.3) mode = 1; else if (Math.abs(dy) > 12) { mode = 2; sx = 0; return; } else return; }
+    if (mode === 1) { e.preventDefault(); if (!RM) setDrag(dx); }
+  }, {passive: false});
+  document.addEventListener('touchend', function (e) {
+    if (!sx || mode !== 1) { sx = 0; mode = 0; return; }
+    var t = e.changedTouches[0], dx = t.clientX - sx, v = Math.abs(dx) / Math.max(1, Date.now() - st); sx = 0; mode = 0;
+    var dir = dx < 0 ? 1 : -1, ni = lastTour + dir;
+    if ((Math.abs(dx) > innerWidth * .22 || (v > .5 && Math.abs(dx) > 40)) && ni >= 0 && ni < TOUR.length) {
+      swipe = {dir: dir, x: RM ? 0 : dragX, s: RM ? 1 : dragS}; view.style.transform = ''; tourStep(dir);
+    } else snapBack();
+    dragX = 0; dragS = 1;
+  }, {passive: true});
+  document.addEventListener('touchcancel', function () { if (mode === 1) snapBack(); sx = 0; mode = 0; }, {passive: true});
+
+  /* картки-питання перевертаються */
+  document.addEventListener('click', function (e) {
+    var fl = e.target.closest('.flip'); if (RM || !fl || e.target.closest('[data-go]') || !fl.closest('.slide.active') || !fl.animate) return;
+    fl.animate([{transform: 'perspective(1400px) rotateY(80deg)', opacity: .4}, {transform: 'none', opacity: 1}], {duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)'});
+  });
+
+  /* ===== карта всіх слайдів: щипок, перетягування, переліт до слайда ===== */
+  var map = document.createElement('div'); map.id = 'mmap';
+  map.innerHTML = '<svg></svg><div class="mmh"><b>Карта слайдів</b><button type="button" data-x aria-label="Закрити">✕</button></div>' +
+    '<div class="mmt"><span>Розводь пальці, щоб наблизити. Торкнись слайда — і полетимо туди</span><button type="button" data-all>Усе</button></div>';
+  document.body.appendChild(map);
+  var svg = map.querySelector('svg'), vb = {x: 0, y: 0, w: 1, h: 1}, built = false, vraf = null;
+  function wrapName(t) {
+    var w = t.split(' '), lines = [], l = '';
+    w.forEach(function (x) { if ((l + ' ' + x).trim().length > 15 && l) { lines.push(l); l = x; } else l = (l + ' ' + x).trim(); });
+    if (l) lines.push(l); return lines.slice(0, 4);
+  }
+  function build() {
+    var h = '<g>';
+    LINKS.forEach(function (lk) { var a = byId[lk[0]], b = byId[lk[1]]; if (!a || !b) return; h += '<line class="rl" x1="' + (a.x * X + 960) + '" y1="' + (a.y * Y + 540) + '" x2="' + (b.x * X + 960) + '" y2="' + (b.y * Y + 540) + '"/>'; });
+    h += '</g>';
+    S.forEach(function (s) {
+      var bl = s.theme === 'blue', ls = wrapName(s.name || s.id), fs = 190, y0 = s.y * Y + 540 - (ls.length - 1) * fs * .55;
+      h += '<g data-id="' + s.id + '"><rect class="r' + (bl ? ' rb' : ' rw') + '" x="' + (s.x * X) + '" y="' + (s.y * Y) + '" width="1920" height="1080" rx="40" fill="#fff" stroke="#e5e6f2" stroke-width="14"/>' +
+        '<text class="rt' + (bl ? '' : ' rtw') + '" text-anchor="middle" fill="' + (bl ? '#fff' : '#6c6fe0') + '" font-size="' + fs + '">' +
+        ls.map(function (l, i) { return '<tspan x="' + (s.x * X + 960) + '" y="' + (y0 + i * fs * 1.1 + fs * .35) + '">' + l.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</tspan>'; }).join('') + '</text></g>';
+    });
+    svg.innerHTML = h; built = true;
+  }
+  function fitAll() {
+    var a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+    S.forEach(function (s) { a = Math.min(a, s.x * X); b = Math.max(b, s.x * X + 1920); c = Math.min(c, s.y * Y); d = Math.max(d, s.y * Y + 1080); });
+    return box(a - 300, c - 900, b - a + 600, d - c + 1500);
+  }
+  function box(x, y, w, h) { var ar = innerWidth / innerHeight; if (w / h > ar) { var nh = w / ar; y -= (nh - h) / 2; h = nh; } else { var nw = h * ar; x -= (nw - w) / 2; w = nw; } return {x: x, y: y, w: w, h: h}; }
+  function slideBox(id) { var s = byId[id]; return box(s.x * X - 160, s.y * Y - 160, 2240, 1400); }
+  function setVb(v) { vb = v; svg.setAttribute('viewBox', v.x + ' ' + v.y + ' ' + v.w + ' ' + v.h); }
+  function animVb(to, dur, done) {
+    cancelAnimationFrame(vraf);
+    if (RM) { setVb(to); if (done) done(); return; }
+    var f = {x: vb.x, y: vb.y, w: vb.w, h: vb.h}, t0 = null;
+    (function st(t) { if (t0 === null) t0 = t; var p = Math.max(0, Math.min(1, (t - t0) / dur)), e = ease(p);
+      // логарифмічне масштабування — рівномірний «зум» як у камери
+      var w = Math.exp(Math.log(f.w) + (Math.log(to.w) - Math.log(f.w)) * e), k = w / f.w;
+      var cxf = f.x + f.w / 2, cyf = f.y + f.h / 2, cxt = to.x + to.w / 2, cyt = to.y + to.h / 2;
+      var cx = cxf + (cxt - cxf) * e, cy = cyf + (cyt - cyf) * e, h = f.h * k;
+      setVb({x: cx - w / 2, y: cy - h / 2, w: w, h: h});
+      if (p < 1) vraf = requestAnimationFrame(st); else { setVb(to); if (done) done(); }
+    })(performance.now());
+  }
+  function openMap() {
+    if (!built) build();
+    svg.querySelectorAll('g[data-id]').forEach(function (g) { g.classList.toggle('cur', g.dataset.id === cur); });
+    map.classList.add('on'); setVb(slideBox(cur || 'hub'));
+    animVb(fitAll(), 900);
+  }
+  function closeMap() { cancelAnimationFrame(vraf); map.classList.remove('on'); }
+  window.openSlideMap = openMap;
+  var P = {}, gest = null;
+  function pt(e) { var r = svg.getBoundingClientRect(); return {x: vb.x + (e.clientX - r.left) / r.width * vb.w, y: vb.y + (e.clientY - r.top) / r.height * vb.h}; }
+  svg.addEventListener('pointerdown', function (e) { cancelAnimationFrame(vraf); try { svg.setPointerCapture(e.pointerId); } catch (er) {} P[e.pointerId] = {x: e.clientX, y: e.clientY}; var ids = Object.keys(P); gest = {n: ids.length, t: Date.now(), moved: 0, sx: e.clientX, sy: e.clientY}; });
+  svg.addEventListener('pointermove', function (e) {
+    if (!P[e.pointerId]) return;
+    var ids = Object.keys(P), r = svg.getBoundingClientRect(), k = vb.w / r.width;
+    if (ids.length === 1) {
+      var dx = e.clientX - P[e.pointerId].x, dy = e.clientY - P[e.pointerId].y;
+      if (gest && Math.hypot(e.clientX - gest.sx, e.clientY - gest.sy) > 8) gest.moved = 1;
+      setVb({x: vb.x - dx * k, y: vb.y - dy * k, w: vb.w, h: vb.h});
+    } else if (ids.length === 2) {
+      var o = ids[0] === String(e.pointerId) ? P[ids[1]] : P[ids[0]], a = P[e.pointerId];
+      var d0 = Math.hypot(a.x - o.x, a.y - o.y), d1 = Math.hypot(e.clientX - o.x, e.clientY - o.y);
+      if (d0 > 0 && d1 > 0) {
+        var mx = (e.clientX + o.x) / 2, my = (e.clientY + o.y) / 2, wx = vb.x + (mx - r.left) * k, wy = vb.y + (my - r.top) * k;
+        var all = fitAll(), nw = Math.max(1200, Math.min(all.w * 1.5, vb.w * d0 / d1)), nh = vb.h * nw / vb.w;
+        setVb({x: wx - (mx - r.left) / r.width * nw, y: wy - (my - r.top) / r.height * nh, w: nw, h: nh});
+      }
+      if (gest) gest.moved = 1;
+    }
+    P[e.pointerId] = {x: e.clientX, y: e.clientY};
+  });
+  function up(e) {
+    if (!P[e.pointerId]) return; delete P[e.pointerId];
+    if (Object.keys(P).length || !gest) return;
+    var g = gest; gest = null;
+    if (g.moved || g.n > 1 || Date.now() - g.t > 500) return;
+    var el = document.elementFromPoint(e.clientX, e.clientY), gr = el && el.closest && el.closest('g[data-id]');
+    if (!gr) return;
+    var id = gr.dataset.id;
+    svg.querySelectorAll('g.cur').forEach(function (x) { x.classList.remove('cur'); }); gr.classList.add('cur');
+    animVb(slideBox(id), 650, function () { closeMap(); goTo(id, {force: true, fromMap: true}); });
+  }
+  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', function (e) { delete P[e.pointerId]; gest = null; });
+  map.querySelector('[data-x]').onclick = closeMap;
+  map.querySelector('[data-all]').onclick = function () { animVb(fitAll(), 600); };
+  addEventListener('resize', function () { if (map.classList.contains('on')) setVb(box(vb.x, vb.y, vb.w, vb.h)); });
+
+  var bOv = document.getElementById('bOv');
+  bOv.onclick = openMap; bOv.title = 'Карта слайдів';
+  bOv.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>';
+  var esc0 = function (e) { if (e.key === 'Escape' && map.classList.contains('on')) { e.stopImmediatePropagation(); closeMap(); } };
+  document.addEventListener('keydown', esc0, true);
+
+  /* меню: кнопка карти й повернення на сайт */
+  var mm = document.getElementById('mmenu');
+  if (mm) new MutationObserver(function () {
+    if (!mm.classList.contains('on') || mm.querySelector('.mapb')) return;
+    var head = mm.querySelector('.mh');
+    var a = document.createElement('a'); a.className = 'msite'; a.href = '../temy.html'; a.textContent = '← На сайт осередку';
+    var b = document.createElement('button'); b.className = 'mi mapb'; b.type = 'button'; b.textContent = 'Карта всіх слайдів';
+    b.onclick = function (e) { e.stopPropagation(); mm.classList.remove('on'); openMap(); };
+    head.after(a, b);
+  }).observe(mm, {attributes: true, childList: true});
+})();
+document.getElementById('bSite').onclick = function () { location.href = '../temy.html'; };
+</script>
+
+<style>
+/* ===== Темна тема — як на сайті (вмикається за налаштуванням системи) ===== */
+@media (prefers-color-scheme: dark){
+:root{--bg:#0e0f1d;--ink:#ecedf8;--vsoft:#6e71c8;--vbg:#23254a;--dcard:#17182b;--dline:#2a2c46;color-scheme:dark}
+html,body{background:var(--bg)}
+.slide.blue{background:#5b5fd6;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.slide.white{background:var(--dcard);color:var(--ink);--hc:var(--ink);--rc:#a2a5fa;--dot:#a2a5fa;--white:var(--dcard);--blue:#a2a5fa;box-shadow:0 0 0 2px var(--dline),0 30px 80px rgba(0,0,0,.45)}
+.slide.white .card{background:var(--vbg);color:var(--ink)}
+.slide.blue .card:not(.y),.slide.blue .pyr>div{--white:var(--dcard);--blue:#a2a5fa;color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.slide.blue .card:not(.y) .ct{color:var(--ink)}
+.chip2,.cin,#cs-min{background:var(--vbg);color:var(--ink)}
+.tag{color:#a2a5fa}
+/* лайм завжди з темним текстом */
+.card.y,button.card:hover,button.card:focus-visible,.flip.open,.term:hover,.tb button:hover,.agi:hover,.slide mark,#cloud,#tour .tb2,.cbtn.y,#mmenu .mi.cur,#mmenu .mi.cur *,.mob #bNext{color:#17182c!important;--dot:#17182c}
+.slide button.card:hover,.slide button.card:focus-visible{background:var(--yellow)!important}
+#hud button{background:var(--dcard);color:var(--ink);box-shadow:0 0 0 1px var(--dline),0 6px 18px rgba(0,0,0,.35)}
+#hud button:hover{background:var(--yellow);color:#17182c}
+#hud #bNext{background:#5b5fd6;color:#fff}
+#prog{background:var(--vbg);color:var(--ink)}
+#hint{background:var(--vbg);color:var(--ink)}
+#routes line{stroke:#3a3d6e}
+.mob .slide.white{background:var(--bg);box-shadow:none}
+.mob .slide.white .card{background:var(--dcard);box-shadow:0 0 0 1px var(--dline)}
+.mob .slide.blue{background:#5b5fd6}
+.mob #hud{background:rgba(14,15,29,.92)}
+.mob #hud::before{background:linear-gradient(rgba(14,15,29,0),rgba(14,15,29,.92))}
+.mob #hud button{background:var(--dcard);box-shadow:0 0 0 1px var(--dline)}
+.mob #hud button svg{stroke:currentColor}
+.mob #bNext{background:#5b5fd6!important;color:#fff!important}
+#mmenu .mi{background:var(--dcard);box-shadow:0 0 0 1px var(--dline)}
+#mmenu .mi.cur{background:var(--yellow)}
+#mmenu .mx2,#mmap .mmh button{background:var(--vbg)!important;color:var(--ink)!important}
+#mmenu .msite{color:#a2a5fa!important}
+#mmap .mmh{background:linear-gradient(var(--bg) 60%,rgba(14,15,29,0))!important}
+#mmap .mmt span{background:rgba(35,37,74,.92)!important;color:var(--ink)}
+.slide .card.y .ct,.slide .card.y .cs,.slide .card.y .lbl,.slide .card.y b{color:#17182c!important}
+.slide .card.line.y,.slide .card.line.y .ct,.slide .card.line.y .cs,.slide .card.line.y .lbl{color:var(--ink)!important}
+.slide .qgo,.slide.white .tmb,.slide.white .stp button{background:#5b5fd6}
+#mmap .r.rw{fill:#17182b;stroke:#3a3d6e}#mmap .r.rb{fill:#5b5fd6;stroke:#a2a5fa}#mmap .rtw{fill:#ecedf8}
+html.mflying .slide.blue{outline-color:#a2a5fa!important}
+}
+</style>
+<style>
+/* ===== Палітра сайту: усі слайди — картки сайту, фіолетовий і лайм лише як акценти ===== */
+:root{--acc:#6c6fe0;--mut:#5f6280;--card:#fff;--line:#e5e6f2}
+@media (prefers-color-scheme: dark){:root{--acc:#a2a5fa;--mut:#a2a5c3;--card:#17182b;--line:#2a2c46}}
+.acc-t{color:var(--acc)}
+.byl{color:var(--mut)}
+.coord{color:var(--acc);font-weight:600}
+.deco-l{stroke:var(--acc);opacity:.55}.deco-d{fill:var(--yellow);stroke:var(--acc);stroke-width:3}
+.slide .logo{filter:brightness(0);opacity:.85}
+.slide .rubric{display:inline-block;width:auto;right:auto;background:var(--yellow);color:#17182c!important;padding:7px 16px;border-radius:999px;font-size:20px;letter-spacing:.08em;margin-top:-8px}
+.slide.acc{box-shadow:0 0 0 3px var(--vbg),0 2px 4px rgba(23,24,44,.05),0 30px 80px rgba(23,24,44,.10)}
+#mmap .r{fill:var(--card);stroke:var(--line)}#mmap .r.rb{fill:var(--vbg);stroke:var(--acc)}#mmap .rt{fill:var(--ink)}#mmap .rt:not(.rtw){fill:var(--acc)}
+@media (prefers-color-scheme: dark){
+.slide .logo{filter:none;opacity:1}
+.slide.acc{box-shadow:0 0 0 2px #3a3d6e,0 30px 80px rgba(0,0,0,.45)}
+}
+.slide .hl,.slide .dv,.agencies .gh,.slide .tb th{color:var(--acc)}
+.slide .dv span[style*="yellow"],.slide span[style*="--yellow"]{color:var(--acc)!important}
+.slide .vl,.slide .dv::before,.slide .dv::after,.slide .flow>.ln::before,.slide .flow>.ln::after{background:var(--vsoft)}
+.mob .slide.acc{box-shadow:none}
+</style>
+</body>
+</html>
