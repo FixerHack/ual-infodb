@@ -1264,3 +1264,28 @@ div.f4-cancel-note { margin-top: 8px; }
   .dp-role { grid-template-columns: 1fr; }
   .dp-role .sk-names { justify-content: flex-start; }
 }
+
+/* ---------- 404 ---------- */
+.err-hero { padding: 40px 0 28px; }
+.err-hero h1 span { color: var(--violet); }
+.err-code { display: flex; align-items: center; gap: .06em; font-family: "Unbounded", sans-serif; font-weight: 700; font-size: clamp(5rem, 18vw, 9.5rem); line-height: 1; letter-spacing: -.03em; margin-bottom: 18px; color: var(--ink); }
+.err-zero { position: relative; width: .78em; height: .92em; border-radius: 50%; border: .15em solid var(--violet); display: inline-block; }
+.err-zero i { position: absolute; inset: -.15em; border-radius: 50%; animation: err-orbit 3.2s linear infinite; }
+.err-zero i::before { content: ""; position: absolute; top: -.07em; left: 50%; width: .2em; height: .2em; margin-left: -.1em; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 .04em var(--bg); }
+@keyframes err-orbit { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .err-zero i { animation: none; } }
+.err-path { display: inline-block; max-width: 100%; overflow-wrap: anywhere; margin: 4px 0 22px; padding: 8px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
+.err-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.err-maybe, .err-find { margin-bottom: 16px; }
+.err-maybe h3, .err-find h3 { margin: 0 0 12px; }
+.err-find .field { margin-bottom: 12px; border: 1px solid var(--line); font: inherit; color: var(--ink); }
+.err-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 8px; }
+.err-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); text-decoration: none; color: var(--ink); transition: border-color .15s, transform .12s; }
+.err-item:hover { border-color: var(--acc); transform: translateY(-1px); }
+.err-item > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.err-item b { font-weight: 600; font-size: .95rem; }
+.err-item small { color: var(--muted); font-size: .78rem; }
+.err-ico { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 11px; font-size: 1.15rem; background: color-mix(in srgb, var(--acc) 16%, transparent); }
+.err-go { color: var(--muted); }
+.err-item:hover .err-go { color: var(--acc); }
+.err-none { color: var(--muted); margin: 0; }

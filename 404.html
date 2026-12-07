@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <title>УАЛ | Сторінку не знайдено</title>
+  <!-- GitHub Pages віддає цю сторінку на будь-яку неіснуючу адресу, зокрема у вкладених папках,
+       тож відносні посилання рахуємо від кореня сайту (на GitHub Pages це /ual-infodb/, локально — /). -->
+  <script>document.write('<base href="' + (location.pathname.indexOf("/ual-infodb/") === 0 ? "/ual-infodb/" : "/") + '">');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css?v=20261197">
+</head>
+<body>
+<main>
+  <div class="wrap">
+    <section class="err-hero">
+      <div class="err-code" aria-hidden="true"><span>4</span><span class="err-zero"><i></i></span><span>4</span></div>
+      <span class="eyebrow">Помилка 404</span>
+      <h1>Такої сторінки <span>немає</span></h1>
+      <p class="lead">Можливо, посилання застаріло або в адресі описка. Ось що ти відкрив:</p>
+      <code class="err-path" id="err-path"></code>
+      <div class="err-actions">
+        <a class="btn" href="./">На головну</a>
+        <button class="btn ghost" type="button" id="err-back" hidden>← Назад</button>
+      </div>
+    </section>
+
+    <section class="card err-maybe" id="err-maybe" hidden>
+      <h3>Може, ти шукав</h3>
+      <div class="err-list" id="err-guess"></div>
+    </section>
+
+    <section class="card err-find">
+      <label for="err-q"><h3>Знайти сторінку</h3></label>
+      <input class="field" id="err-q" type="search" placeholder="Наприклад: F4, бібліотека, капітани…" autocomplete="off">
+      <div class="err-list" id="err-all"></div>
+    </section>
+  </div>
+</main>
+<script src="assets/site.js?v=20261195"></script>
+<script>
+(() => {
+  const BASE = document.querySelector("base").getAttribute("href");
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const slug = (h) => h.split(/[?#]/)[0].replace(/\/$/, "").split("/").pop().replace(/\.html?$/i, "");
+
+  // усі сторінки сайту з того ж списку, що й меню
+  const pages = [];
+  UAL_SECTIONS.forEach((s) => s.pages.forEach((p) => {
+    if (p.hidden || p.href === "./") return;
+    pages.push({ href: p.href, title: p.title, section: s.title, icon: s.icon || "🏠", acc: s.accent || "var(--violet)", key: slug(p.href) });
+  }));
+
+  document.title = "УАЛ | Сторінку не знайдено";
+  // що саме відкрили: шлях відносно кореня сайту
+  const rel = decodeURIComponent(location.pathname.slice(BASE.length - 1)) || "/";
+  document.getElementById("err-path").textContent = rel + location.search;
+
+  // описка в регістрі, зайвий «/» чи «.htm» → одразу на правильну сторінку
+  const seg = slug(location.pathname).toLowerCase().replace(/^index$/, "");
+  const exact = pages.find((p) => p.key === seg);
+  if (exact && rel.replace(/^\//, "") !== exact.href) { location.replace(BASE + exact.href + location.search + location.hash); return; }
+
+  // «Назад» — лише якщо прийшли з нашого ж сайту
+  try {
+    if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) {
+      const b = document.getElementById("err-back"); b.hidden = false; b.onclick = () => history.back();
+    }
+  } catch (e) {}
+
+  const item = (p) => `<a class="err-item" href="${esc(p.href)}" style="--acc:${p.acc}">
+      <span class="err-ico">${p.icon}</span><span><b>${esc(p.title)}</b><small>${esc(p.section)}</small></span><span class="err-go">→</span></a>`;
+
+  // найближчі за написанням адреси (відстань Левенштейна) + збіг частини слова
+  const lev = (a, b) => {
+    const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      let prev = d[0]; d[0] = i;
+      for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+    }
+    return d[b.length];
+  };
+  if (seg.length >= 3 && !/^\d+$/.test(seg)) {
+    const guess = pages.map((p) => ({ p, d: p.key.length >= 3 && (p.key.includes(seg) || seg.includes(p.key)) ? 0.5 : lev(seg, p.key) }))
+      .filter((x) => x.d <= Math.max(1, Math.ceil(x.p.key.length / 3)))
+      .sort((a, b) => a.d - b.d).slice(0, 3);
+    if (guess.length) {
+      document.getElementById("err-guess").innerHTML = guess.map((x) => item(x.p)).join("");
+      document.getElementById("err-maybe").hidden = false;
+    }
+  }
+
+  // пошук по всіх сторінках
+  const q = document.getElementById("err-q"), all = document.getElementById("err-all");
+  const norm = (s) => s.toLowerCase().replace(/[«»"'’ʼ]/g, "");
+  const show = () => {
+    const v = norm(q.value.trim());
+    const list = v ? pages.filter((p) => norm(p.title + " " + p.section + " " + p.key).includes(v)) : pages;
+    all.innerHTML = list.length ? list.map(item).join("") : `<p class="err-none">Нічого не знайшлося. Спробуй інше слово або перейди <a href="./">на головну</a>.</p>`;
+  };
+  q.addEventListener("input", show);
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { const a = all.querySelector("a.err-item"); if (a) location.href = a.href; } });
+  show();
+})();
+</script>
+</body>
+</html>
