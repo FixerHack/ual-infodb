@@ -1336,7 +1336,7 @@ function setupMaint_(site) {
     sh.setFrozenRows(1);
     sh.setColumnWidth(1, 200); sh.setColumnWidth(2, 110); sh.setColumnWidth(3, 520);
     sh.getRange(1, 5).setValue("Постав галочку — розділ (або весь сайт) закриється екраном «Технічні роботи» протягом хвилини. "
-      + "Адміни бачать сайт як завжди. Сторінка входу «Хто ти?» не закривається.");
+      + "Адміни бачать сайт як завжди. Сторінка входу «Хто ти воїн?» не закривається.");
   }
   const have = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim()) : [];
   const add = MAINT_SECTIONS.filter((x) => have.indexOf(x) < 0);
@@ -1752,7 +1752,7 @@ function doGet(e) {
     }
     return json_(res);
   }
-  if (p.students) return json_({ ok: true, students: [] });   // список імен без входу більше не віддаємо: на «Хто ти?» ім'я вписують руками
+  if (p.students) return json_({ ok: true, students: [] });   // список імен без входу більше не віддаємо: на «Хто ти воїн?» ім'я вписують руками
   if (p.req) {                                       // статус запиту доступу
     const id = String(p.req).replace(/[^a-z0-9]/gi, "").slice(0, 40);
     const row = accessRows_().rows.find((r) => String(r[0]) === id);
