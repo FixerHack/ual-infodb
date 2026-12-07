@@ -5,8 +5,8 @@ const SECTIONS = [
   { title: "Головна", home: true, pages: [{ href: "./", title: "Головна" }, { href: "vhid", title: "Хто ти воїн?", hidden: true }] },
   {
     title: "F4", icon: "📝", accent: "#e07a5f",
-    desc: "Заявка на вільний день: подати, стежити за рішенням, звіт",
-    pages: [{ href: "f4", title: "Заявка на вільний день" }],
+    desc: "Заявка на вільний день, звіт і розклад: хто коли на F4",
+    pages: [{ href: "f4", title: "Заявка на вільний день" }, { href: "f4-rozklad", title: "Розклад F4" }],
   },
   {
     title: "Таймлайн", icon: "📅", accent: "#f7aa3a",

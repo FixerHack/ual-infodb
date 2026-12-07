@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <title>УАЛ | Розклад F4</title>
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css?v=20261199">
+</head>
+<body>
+<main>
+  <div class="wrap">
+    <section class="hero">
+      <span class="eyebrow">F4</span>
+      <h1>Розклад <span>F4</span></h1>
+      <p class="lead">Хто й коли бере вільний день, скільки місць ще лишилось і на які дні F4 не беруть. Причин тут немає: їх бачить лише адміністрація.</p>
+    </section>
+    <div id="out"><div class="card"><div class="skeleton"></div></div></div>
+  </div>
+</main>
+<script src="assets/core.js?v=20261185"></script>
+<script>
+const out = document.getElementById("out");
+const LOCAL = /^(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)$/.test(location.hostname);
+const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
+const WD_LONG = ["понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота", "неділя"];
+const MON = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
+const COLORS = ["#5b8def", "#e07a5f", "#4fb8a8", "#8b86d9", "#d8a24a", "#f08da0", "#6c6fe0", "#3fa36b"];
+const color = (n) => COLORS[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
+const initials = (n) => n.split(" ").slice(0, 2).map((w) => w[0] || "").join("").toUpperCase();
+
+let D = null, ME = "", FILTER = "all", WEEKS = 6;
+
+const pad = (n) => String(n).padStart(2, "0");
+const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dateOf = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d, 12); };
+const addDays = (d, n) => { const x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; };
+const closedOn = (k) => (D.closed || []).find((x) => x.from <= k && k <= x.to);
+const list = (k) => (D.days[k] || []).filter((p) => FILTER === "all" || (FILTER === "yes" ? p.s === "yes" : p.n === ME));
+
+const chip = (p) => `<span class="fr-chip ${p.s}${p.n === ME ? " me" : ""}" title="${esc(p.n)} · ${p.s === "yes" ? "дозволено" : "на розгляді"}">
+  <span class="ava" style="--acc:${color(p.n)}">${esc(initials(p.n))}</span><span class="fr-nm">${esc(p.n)}</span>${p.s === "wait" ? `<i aria-hidden="true">⏳</i>` : ""}</span>`;
+
+// скільки місць лишилось: рахуємо і дозволені, і ті, що на розгляді
+function spots(k) {
+  const n = (D.days[k] || []).length, max = D.max || 4;
+  return { n, max, free: Math.max(0, max - n) };
+}
+
+function dayCell(d) {
+  const k = keyOf(d), wd = (d.getDay() + 6) % 7, c = closedOn(k), ppl = list(k), s = spots(k);
+  const past = k < D.today, isToday = k === D.today, late = k > D.last;
+  const cls = ["fr-day", wd >= 5 && "we", past && "past", isToday && "today", c && "closed", !ppl.length && "empty",
+    !c && !past && !late && s.free === 0 && "full"].filter(Boolean).join(" ");
+  const cap = c || past || late ? "" : `<span class="fr-cap" title="Зайнято ${s.n} з ${s.max}">${Array.from({ length: s.max }, (_, i) => `<i class="${i < s.n ? "on" : ""}"></i>`).join("")}</span>`;
+  return `<div class="${cls}">
+    <div class="fr-dh"><span class="fr-wd">${WD[wd]}</span><b>${d.getDate()}</b><span class="fr-mo">${d.getDate() === 1 || wd === 0 ? MON[d.getMonth()] : ""}</span>${isToday ? `<em>сьогодні</em>` : ""}${cap}</div>
+    ${c ? `<div class="fr-closed">🚫 F4 не беруть${c.why ? `<small>${esc(c.why)}</small>` : ""}</div>` : ""}
+    <div class="fr-ppl">${ppl.map(chip).join("")}</div>
+  </div>`;
+}
+
+function render() {
+  const today = dateOf(D.today), mon = addDays(today, -((today.getDay() + 6) % 7));
+  const tomorrow = keyOf(addDays(today, 1));
+  // зведення: сьогодні, завтра, мої найближчі
+  const spot = (k, title) => {
+    const ppl = D.days[k] || [], c = closedOn(k), d = dateOf(k);
+    return `<div class="card fr-spot${k === D.today ? " now" : ""}">
+      <span class="fr-spot-t">${title}</span>
+      <b class="fr-spot-d">${d.getDate()} ${MON[d.getMonth()]}<small>${WD_LONG[(d.getDay() + 6) % 7]}</small></b>
+      ${c ? `<p class="fr-closed">🚫 F4 не беруть${c.why ? `<small>${esc(c.why)}</small>` : ""}</p>` : ""}
+      ${ppl.length ? `<div class="fr-ppl big">${ppl.map(chip).join("")}</div>` : `<p class="fr-none">${c ? "" : "Усі на місці 💪"}</p>`}
+    </div>`;
+  };
+  const mine = Object.keys(D.days).filter((k) => k >= D.today && D.days[k].some((p) => p.n === ME)).sort();
+  const myCard = ME ? `<div class="card fr-spot mine">
+      <span class="fr-spot-t">Твої F4</span>
+      ${mine.length ? `<ul class="fr-my">${mine.slice(0, 4).map((k) => { const d = dateOf(k), p = D.days[k].find((x) => x.n === ME);
+        return `<li><b>${d.getDate()} ${MON[d.getMonth()]}</b><span>${WD_LONG[(d.getDay() + 6) % 7]}</span><em class="${p.s}">${p.s === "yes" ? "дозволено" : "на розгляді"}</em></li>`; }).join("")}</ul>`
+        : `<p class="fr-none">Попереду F4 немає</p>`}
+      <a class="sk-link" href="f4">Подати заявку →</a>
+    </div>` : "";
+
+  // тижні
+  let weeks = "";
+  for (let w = 0; w < WEEKS; w++) {
+    const start = addDays(mon, w * 7), end = addDays(start, 6);
+    if (keyOf(start) > D.last) break;
+    const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+    const cnt = days.reduce((a, d) => a + list(keyOf(d)).length, 0);
+    const span = start.getMonth() === end.getMonth() ? `${start.getDate()}–${end.getDate()} ${MON[end.getMonth()]}` : `${start.getDate()} ${MON[start.getMonth()]} – ${end.getDate()} ${MON[end.getMonth()]}`;
+    weeks += `<section class="fr-week${cnt ? "" : " quiet"}">
+      <div class="fr-wh"><h3>${w === 0 ? "Цей тиждень" : w === 1 ? "Наступний тиждень" : span}</h3><span>${w < 2 ? span + " · " : ""}${cnt ? cnt + " " + plural(cnt, "заявка", "заявки", "заявок") : "поки ніхто"}</span></div>
+      <div class="fr-grid">${days.map(dayCell).join("")}</div>
+      ${cnt ? "" : `<p class="fr-quiet">Цього тижня F4 ще ніхто не взяв</p>`}
+    </section>`;
+  }
+  const more = keyOf(addDays(mon, WEEKS * 7)) <= D.last;
+  const filters = [["all", "Усі"], ["yes", "Лише дозволені"]].concat(ME ? [["me", "Лише мої"]] : []);
+  out.innerHTML = `
+    <div class="fr-top">${spot(D.today, "Сьогодні")}${spot(tomorrow, "Завтра")}${myCard}</div>
+    <div class="fr-bar">
+      <div class="fr-filter" role="group" aria-label="Кого показати">${filters.map(([v, t]) =>
+        `<button type="button" data-f="${v}" class="${FILTER === v ? "on" : ""}" aria-pressed="${FILTER === v}">${t}</button>`).join("")}</div>
+      <div class="fr-legend"><span><i class="lg-yes"></i>дозволено</span><span><i class="lg-wait"></i>на розгляді</span><span><i class="lg-cap"></i>зайняті місця (до ${D.max || 4})</span><span><i class="lg-closed"></i>F4 не беруть</span></div>
+    </div>
+    ${weeks}
+    ${more ? `<button type="button" class="btn ghost fr-more" data-more="1">Показати ще 4 тижні</button>` : ""}
+    <p class="sk-more"><a href="f4">Подати заявку на F4 →</a></p>`;
+}
+const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; };
+
+out.addEventListener("click", (e) => {
+  const f = e.target.closest("[data-f]");
+  if (f) { FILTER = f.dataset.f; return render(); }
+  if (e.target.closest("[data-more]")) { WEEKS += 4; render(); }
+});
+
+function gate(msg) {
+  out.innerHTML = `<div class="card"><h3>${msg}</h3><p>Розклад F4 бачать лише студенти й ментори осередку.</p>
+    <a class="btn" href="vhid?next=f4-rozklad">Підтвердити, хто я →</a></div>`;
+}
+
+// локальний перегляд без входу: вигадані імена
+function demo() {
+  const names = ["Андрій Бойко", "Дарина Лисенко", "Остап Ткач", "Юлія Савчук", "Максим Олійник", "Катерина Шевчук", "Тарас Гнатюк", "Ірина Мельник", "Богдан Коваль", "Соломія Романюк"];
+  const t = new Date(), today = new Date(t.getFullYear(), t.getMonth(), t.getDate(), 12), mon = addDays(today, -((today.getDay() + 6) % 7));
+  const days = {};
+  [[0, [0, 1]], [1, [2]], [2, [3, 4, 5, 6]], [4, [7, 1]], [5, [8]], [8, [0, 9, 2]], [10, [5]], [12, [4, 6]], [16, [3]], [19, [1, 7, 8, 9]], [22, [6]]].forEach(([o, who], i) => {
+    days[keyOf(addDays(mon, o))] = who.map((w, j) => ({ n: names[w], s: (i + j) % 3 === 2 ? "wait" : "yes" }));
+  });
+  D = { today: keyOf(today), from: keyOf(mon), last: keyOf(addDays(today, 200)), max: 4, days,
+        closed: [{ from: keyOf(addDays(mon, 13)), to: keyOf(addDays(mon, 14)), why: "Вишкіл осередку" }] };
+  ME = names[1];
+  render();
+  out.insertAdjacentHTML("beforebegin", `<div class="warn-box" style="margin-bottom:16px">🧪 Локальний перегляд: вигадані імена. На сайті тут будуть справжні заявки, і лише для тих, хто ввійшов.</div>`);
+}
+
+async function load() {
+  if (LOCAL && !UAL.token) return demo();
+  if (!UAL.token) return gate("Спершу підтверди, хто ти");
+  let r;
+  try { r = await (await fetch(UAL_API_URL + "?f4cal=1&token=" + encodeURIComponent(UAL.token) + "&t=" + Date.now())).json(); }
+  catch (e) { out.innerHTML = `<div class="warn-box">⚠️ Не вдалося зв'язатися з сервером. Онови сторінку.</div>`; return; }
+  if (r.auth === false) { UAL.clearIdentity(); return gate("Спершу підтверди, хто ти"); }
+  if (!r.ok || !r.days) { out.innerHTML = `<div class="card"><h3>🛠 Сторінка оновлюється</h3><p>Зайди трохи пізніше.</p></div>`; return; }
+  D = r; ME = r.name || "";
+  render();
+}
+load();
+</script>
+<script src="assets/site.js?v=20261199"></script>
+</body>
+</html>

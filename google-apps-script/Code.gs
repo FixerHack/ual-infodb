@@ -1,10 +1,10 @@
 // Бекенд сайту УАЛ Львів (Google Apps Script). Інструкція — у README.md поруч.
 //
-// Скрипт прив'язаний до таблиці «Бібліотека» і сам створює та веде ще три таблиці:
+// Скрипт прив'язаний до таблиці «Бібліотека» і сам створює та веде ще дві таблиці:
 //   Бібліотека (ця)        — Стан книжок, Журнал
 //   УАЛ · Сайт             — Люди, Пристрої, Логи, Блокування, Запити доступу, Налаштування
 //   УАЛ · F4               — Календар, Запити (з причинами, рішення) — лише для адміністрації
-//   УАЛ · F4 (публічна)    — Календар, Заявки — без причин             — можна поділитися зі студентами
+//   (розклад F4 для студентів — на сайті, сторінка f4-rozklad; публічної таблиці F4 більше немає)
 // ID нових таблиць зберігаються у властивостях скрипта. Посилання на них — у журналі виконання setup().
 //
 // Як працює вхід:
@@ -28,7 +28,6 @@ const SHEET_ACCESS = "Запити доступу";
 const SHEET_SETTINGS = "Налаштування";
 const SHEET_F4 = "Запити";
 const SHEET_F4_DAYS = "По днях";
-const SHEET_F4_PUB = "Заявки";
 const SHEET_F4_REASONS = "Причини";
 const SHEET_F4_CAL = "Календар";
 const SHEET_ONLINE = "Онлайн";
@@ -97,6 +96,7 @@ const isStaff_ = (role) => role === ROLE_MENTOR || role === ROLE_HEAD;
 const TEST_ACCOUNT = "Тестовий акаунт";
 const ROLE_LEFT = "Пішов(ла) з УАЛ"; // доступ закрито; у «Учасниках» — у розділі «Пішли з УАЛ»
 const F4_WAIT = "На розгляді", F4_YES = "Дозволено", F4_NO = "Заборонено", F4_CANCEL = "Скасовано";
+const F4_PER_DAY = 4;          // за правилами: в один день у F4 щонайбільше 4 студенти (на сайті — «вільних місць»)
 const F4_CANCEL_HOUR = 22;   // дозволений F4 можна скасувати до 22:00 попереднього дня
 const ACC_WAIT = "Очікує", ACC_YES = "Підтвердити", ACC_NO = "Відхилити", ACC_DONE = "Підтверджено", ACC_REJ = "Відхилено";
 const SITE_URL = "https://fixerhack.github.io/ual-infodb/";
@@ -133,7 +133,6 @@ function open_(key) {
 }
 function site_() { return open_("siteId") || lib_(); }
 function f4_() { return open_("f4Id"); }
-function f4pub_() { return open_("f4PubId"); }
 const siteSheet_ = (name) => site_().getSheetByName(name);
 
 // Кеш читань (CacheService): сайт питає сервер на кожній сторінці, а читати таблиці щоразу — повільно.
@@ -295,7 +294,6 @@ function setup() {
 
   Logger.log("Таблиця «Сайт»: " + site.getUrl());
   if (f4_()) Logger.log("Таблиця «F4»: " + f4_().getUrl());
-  if (f4pub_()) Logger.log("Таблиця «F4 (публічна)»: " + f4pub_().getUrl());
 }
 
 // Переносимо аркуші сайту в окрему таблицю «УАЛ · Сайт» (лише один раз).
@@ -413,17 +411,12 @@ function setupF4_() {
     PROPS.setProperty("f4Id", ss.getId());
     memo_.f4Id = ss;
   }
-  if (!f4pub_()) {
-    const ss = SpreadsheetApp.create("УАЛ · F4 (публічна)");
-    const a = ss.getSheets()[0].setName(SHEET_F4_PUB);
-    bold_(a, ["Дата", "Студент", "Статус"]);
-    a.setFrozenRows(1);
-    a.setColumnWidth(1, 130);
-    a.setColumnWidth(2, 220);
-    a.setColumnWidth(3, 140);
-    statusColors_(a, "C2:C");
-    PROPS.setProperty("f4PubId", ss.getId());
-    memo_.f4PubId = ss;
+  // Публічну таблицю «УАЛ · F4 (публічна)» більше не ведемо: розклад F4 тепер на сайті (сторінка f4-rozklad).
+  // Від'єднуємо її один раз — сам файл можна видалити з Диска.
+  if (PROPS.getProperty("f4PubId")) {
+    Logger.log("Публічну таблицю F4 від'єднано — її можна видалити з Диска. Розклад тепер на сайті: сторінка «Розклад F4».");
+    PROPS.deleteProperty("f4PubId");
+    delete memo_.f4PubId;
   }
   // нові колонки «Запитів» (кількість схвалених, звіт) — і для вже створеної таблиці
   const q = f4_().getSheetByName(SHEET_F4);
@@ -446,7 +439,7 @@ function setupF4_() {
     f4DefaultFilter_(q);
   }
   // «По днях» більше не ведемо — ховаємо (дані лишаються)
-  [f4_(), f4pub_()].forEach((ss) => { const d = ss && ss.getSheetByName(SHEET_F4_DAYS); if (d && !d.isSheetHidden()) d.hideSheet(); });
+  [f4_()].forEach((ss) => { const d = ss && ss.getSheetByName(SHEET_F4_DAYS); if (d && !d.isSheetHidden()) d.hideSheet(); });
   // «Причини»: список, з якого обирають на сайті (плюс завжди є «Інше» з власним текстом)
   let rs = f4_().getSheetByName(SHEET_F4_REASONS);
   if (!rs) {
@@ -790,6 +783,22 @@ function f4Rows_() {
 }
 const isTestF4_ = (r) => /^ТЕСТ(\s|·|$)/.test(String(r.comment).trim().toUpperCase()) || r.name === TEST_ACCOUNT;
 
+// Розклад для сайту: дозволені й ті, що на розгляді, з понеділка поточного тижня; без причин і коментарів.
+// Тестові заявки — лише поки F4 у режимі тестування (як було в публічній таблиці).
+function f4cal_() {
+  const now = new Date(), mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7), 12);
+  const from = dayKey_(mon), test = f4Test_(), days = {};
+  f4Rows_().forEach((r) => {
+    if (r.status !== F4_YES && r.status !== F4_WAIT) return;
+    if (!test && isTestF4_(r)) return;
+    const k = dayKey_(r.date);
+    if (k < from) return;
+    (days[k] = days[k] || []).push({ n: r.name, s: r.status === F4_YES ? "yes" : "wait" });
+  });
+  Object.keys(days).forEach((k) => days[k].sort((a, b) => (a.s === b.s ? 0 : a.s === "yes" ? -1 : 1) || a.n.localeCompare(b.n, "uk")));
+  return { today: dayKey_(now), from, last: dayKey_(f4LastDay_()), max: F4_PER_DAY, days, closed: f4Closed_() };
+}
+
 // Причини зі списку (аркуш «Причини» в приватній таблиці F4)
 function f4Reasons_() {
   const sh = f4_() && f4_().getSheetByName(SHEET_F4_REASONS);
@@ -1008,7 +1017,7 @@ function reportState_(r) {
   return r.report ? "closed" : "missed";
 }
 
-// Лічильник у «Запитах», «Заявки» публічної таблиці й обидва календарі
+// Лічильник у «Запитах» і «Календар» приватної таблиці (розклад для студентів — на сайті, f4cal_)
 function rebuildF4_() {
   const rows = f4Rows_().sort((a, b) => a.date - b.date || String(a.name).localeCompare(b.name, "uk"));
   const write = (sh, data, width) => {
@@ -1020,7 +1029,7 @@ function rebuildF4_() {
       if (width > 2) sh.getRange(2, 2, data.length, width - 1).setWrap(true).setVerticalAlignment("top");
     }
   };
-  const pv = f4_(), pub = f4pub_();
+  const pv = f4_();
   // «Інших схвалених F4» — скільки ще днів уже дозволили цій людині (без тестових заявок)
   const yes = {};
   rows.forEach((r) => { if (r.status === F4_YES && !isTestF4_(r)) yes[r.name] = (yes[r.name] || 0) + 1; });
@@ -1033,16 +1042,12 @@ function rebuildF4_() {
     q.getRange(2, F_COUNT, n, 1).setValues(Array.from({ length: n }, (_, i) => [byRow[i + 2] === undefined ? "" : byRow[i + 2]]));
   }
   if (q) refreshFilter_(q);
-  if (pub) {
-    write(pub.getSheetByName(SHEET_F4_PUB), rows.filter((r) => f4Test_() || !isTestF4_(r)).map((r) => [r.date, r.name, r.status]), 3);
-  }
   if (q) {                                          // кнопка «Бан 3 дні» — галочки лише в рядках із заявками
     const lastRow = rows.reduce((m, r) => Math.max(m, r.row), 1);
     if (lastRow >= 2) q.getRange(2, F_BAN, lastRow - 1, 1).insertCheckboxes();
   }
   autoBanF4_(rows);
   if (pv) writeCal_(pv, rows.filter((r) => r.status !== F4_CANCEL), others);
-  if (pub) writeCal_(pub, rows.filter((r) => r.status !== F4_NO && r.status !== F4_CANCEL && (f4Test_() || !isTestF4_(r))), null);
 }
 
 // «Календар»: тиждень — рядок дат і під ним по рядку на кожну заявку; Пн…Нд у колонках.
@@ -1781,6 +1786,11 @@ function doGet(e) {
       (r === ROLE_HEAD ? heads : r === ROLE_MENTOR ? mentors : students).push(n);
     });
     return json_({ ok: true, name: who.name, role: who.role, heads, mentors, students, left: ppl.left });
+  }
+  if (p.f4cal) {                                     // «Розклад F4»: хто коли на F4 (без причин) — лише для своїх
+    const who = whoBySession_(p.token);
+    if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+    return json_(Object.assign({ ok: true, name: who.name }, f4cal_()));
   }
   if (p.f4) {
     const test = f4Test_(), who = whoBySession_(p.token);
