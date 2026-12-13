@@ -4,6 +4,11 @@
 const SECTIONS = [
   { title: "Головна", home: true, pages: [{ href: "./", title: "Головна" }, { href: "vhid", title: "Хто ти воїн?", hidden: true }] },
   {
+    title: "Розклад", icon: "🗓️", accent: "#3d8bfd",
+    desc: "Розклад дня й тижня зі «Стежини»: що, коли й хто черговий",
+    pages: [{ href: "rozklad", title: "Розклад" }],
+  },
+  {
     title: "F4", icon: "📝", accent: "#e07a5f",
     desc: "Заявка на вільний день, звіт і розклад: хто коли на F4",
     pages: [{ href: "f4", title: "Заявка на вільний день" }, { href: "f4-rozklad", title: "Розклад F4" }],
@@ -73,7 +78,11 @@ const SECTIONS = [
     pages: [{ href: "dni-narodzhennia", title: "Дні народження" }],
   },
 ];
+// «Розклад» — лише для тих, хто ввійшов і кого немає в аркуші «Розклад · без доступу»: решті його ніде не видно
+if (!(typeof UAL !== "undefined" && UAL.sched)) SECTIONS.splice(SECTIONS.findIndex((s) => s.title === "Розклад"), 1);
 window.UAL_SECTIONS = SECTIONS;
+// доступ змінився (увійшов, додали чи прибрали зі списку) — перебудувати меню
+window.addEventListener("ual:sched", () => { if (document.visibilityState === "visible") location.reload(); });
 
 (function () {
   // Адреси без «.html»: biblioteka.html → biblioteka, index.html → ./

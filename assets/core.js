@@ -106,6 +106,10 @@ const UAL = (() => {
         }
         if (r.who === "none") clearIdentity();
         try { window.dispatchEvent(new Event("ual:who")); } catch (e) {}   // футер оновить «Ти: …»
+        if (typeof r.sched === "boolean") {                                 // чи є в меню «Розклад» (список «без доступу» в таблиці)
+          const v = r.sched ? "1" : "0";
+          if (v !== get("ual-sched")) { set("ual-sched", v); try { window.dispatchEvent(new Event("ual:sched")); } catch (e) {} }
+        }
         if (r.maint && typeof r.maint === "object") {                      // тех роботи
           const m = JSON.stringify(r.maint);
           if (m !== get("ual-maint")) { set("ual-maint", m); try { window.dispatchEvent(new Event("ual:maint")); } catch (e) {} }
@@ -182,7 +186,7 @@ const UAL = (() => {
 
   return {
     device, ua, type, logView, checkBlock, setIdentity, clearIdentity, notices, noticeSeen, maint, birthdays,
-    get token() { return token; }, get me() { return me; }, get role() { return role; },
+    get token() { return token; }, get sched() { return !!token && get("ual-sched") === "1"; }, get me() { return me; }, get role() { return role; },
     lastName: () => get("ual-last-name"),
     rememberName: (n) => set("ual-last-name", n),
   };

@@ -5,6 +5,7 @@
 //   УАЛ · Сайт             — Люди, Пристрої, Логи, Блокування, Запити доступу, Налаштування
 //   УАЛ · F4               — Календар, Запити (з причинами, рішення) — лише для адміністрації
 //   (розклад F4 для студентів — на сайті, сторінка f4-rozklad; публічної таблиці F4 більше немає)
+//   Розклад дня бере зі «Стежини» (stezhyna.ual.ua) — див. розділ «Розклад зі «Стежини»» нижче.
 // ID нових таблиць зберігаються у властивостях скрипта. Посилання на них — у журналі виконання setup().
 //
 // Як працює вхід:
@@ -36,7 +37,7 @@ const SHEET_DEPTS = "Департаменти";       // ролі й актив�
 const SHEET_BDAYS = "Дні народження";   // ПІБ · День · Місяць — сайт віддає лише тим, хто ввійшов
 // Тех роботи: «Весь сайт» або окремі розділи (назви — як у меню сайту, assets/site.js → SECTIONS)
 const SHEET_MAINT = "Тех роботи", MAINT_ALL = "Весь сайт";
-const MAINT_SECTIONS = [MAINT_ALL, "Головна", "F4", "Таймлайн", "Бібліотека", "Навчання", "«ГЕНОМ» Лідера", "Самоврядування", "Партнерства", "Учасники", "Дні народження"];
+const MAINT_SECTIONS = [MAINT_ALL, "Головна", "Розклад", "F4", "Таймлайн", "Бібліотека", "Навчання", "«ГЕНОМ» Лідера", "Самоврядування", "Партнерства", "Учасники", "Дні народження"];
 const SHEET_NOTICES = "Повідомлення";
 const NOTICE_HEADERS = ["ID", "Текст", "Кому", "Показувати з", "Показувати до", "Увімкнено", "Тип", "Прочитали", "Важливість"];
 const N_ID = 1, N_TEXT = 2, N_TO = 3, N_FROM = 4, N_UNTIL = 5, N_ON = 6, N_KIND = 7, N_SEEN = 8, N_LEVEL = 9;
@@ -138,7 +139,7 @@ const siteSheet_ = (name) => site_().getSheetByName(name);
 // Кеш читань (CacheService): сайт питає сервер на кожній сторінці, а читати таблиці щоразу — повільно.
 // Будь-яка зміна таблиць скриптом або вручну (тригери onSiteEdit/onSiteChange/onLibEdit) кеш скидає;
 // про всяк випадок записи живуть щонайбільше CACHE_TTL секунд.
-const CACHE_TTL = 300, SITE_KEYS = ["settings", "blocks", "people", "devices", "notices", "maint", "bdays", "council", "depts"], LIB_KEYS = ["loans"];
+const CACHE_TTL = 300, SITE_KEYS = ["settings", "blocks", "people", "devices", "notices", "maint", "bdays", "council", "depts", "sched", "schedDeny"], LIB_KEYS = ["loans"];
 const cache_ = () => CacheService.getScriptCache();
 function cached_(key, fn) {
   try { const hit = cache_().get(key); if (hit) return JSON.parse(hit); } catch (e) {}
@@ -277,6 +278,7 @@ function setup() {
 
   setupOnline_(site);
   setupBdays_(site);
+  setupSchedule_(site);
   councilNames_(setupCouncil_(site));
   setupDepts_(site);
   setupNotices_(site);
@@ -1733,6 +1735,336 @@ function onF4Edit(e) {
 }
 
 // ============================================================================
+// Розклад зі «Стежини» (stezhyna.ual.ua → сторінка rozklad на сайті)
+// ============================================================================
+// «Стежина» тримає розклад у Supabase (db.ual.ua, схема stezhyna) і віддає його лише тим, хто ввійшов.
+// Розклад переноситься в аркуш «Розклад» таблиці сайту (його можна правити руками — див. нижче);
+// сайт читає вже аркуш. Скрипт ходить у «Стежину» від імені одного акаунта: його refresh-токен лежить у властивості скрипта
+// STEZHYNA_REFRESH (вносиш руками: Налаштування проєкту → Властивості скрипта). Supabase щоразу видає
+// новий refresh-токен — скрипт сам записує його назад, тож токен «живе», поки ним користуємось.
+// Публічний anon-ключ «Стежини» скрипт сам дістає з її сторінки (і помітить, якщо його змінять).
+// Місто — властивість STEZHYNA_CITY (типово lviv_27). Перший запуск і перевірка — функція stezhynaCheck().
+// Сайт отримує лише розклад: час, назву, позначку, тему, відповідальних і чергових.
+// Службові нотатки (staff_notes) та id людей сюди не потрапляють.
+const STZ_DB = "https://db.ual.ua", STZ_SITE = "https://stezhyna.ual.ua", STZ_SCHEMA = "stezhyna", STZ_DAYS = 14;
+const STZ_ROLES = [["mentor_duty", "Черговий ментор"], ["student_admin", "Студ. адмін"], ["student_duty", "Чергові"],
+                   ["mentor_night", "Нічний ментор"], ["mentor_off", "Вихідний ментор"]];
+const STZ_MSG = {
+  setup: "Розклад ще не підключено до «Стежини»",
+  auth: "Зв'язок зі «Стежиною» розірвався: адміністраторам треба оновити токен",
+  down: "«Стежина» зараз не відповідає. Спробуй трохи пізніше",
+};
+const stzErr_ = (kind, detail) => { const e = new Error("Стежина: " + kind + (detail ? " · " + detail : "")); e.stz = kind; return e; };
+
+// anon-ключ — публічний (він у коді сторінки «Стежини»), але міняється разом із їхньою базою
+function stzAnon_(fresh) {
+  if (!fresh) { try { const c = cache_().get("stzAnon"); if (c) return c; } catch (e) {} }
+  const get = (u) => UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: true });
+  const page = get(STZ_SITE + "/?_v=" + Date.now());
+  const js = page.getResponseCode() === 200 && page.getContentText().match(/\/assets\/index-[A-Za-z0-9_-]+\.js/);
+  if (!js) throw stzErr_("down", "немає сторінки");
+  const m = get(STZ_SITE + js[0]).getContentText().match(/url:"https:\/\/db\.ual\.ua",anonKey:"([A-Za-z0-9._-]+)"/);
+  if (!m) throw stzErr_("down", "не знайшов anon-ключ");
+  try { cache_().put("stzAnon", m[1], 21600); } catch (e) {}
+  return m[1];
+}
+
+// Короткий access-токен (живе ~1 год). Оновлення — під замком: refresh-токен одноразовий,
+// і два одночасні оновлення одним токеном Supabase сприйме як крадіжку й закриє сесію.
+function stzAccess_(force) {
+  const hit = () => { try { return cache_().get("stzAccess"); } catch (e) { return null; } };
+  if (!force && hit()) return hit();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (!force && hit()) return hit();
+    const rt = String(PROPS.getProperty("STEZHYNA_REFRESH") || "").trim();
+    if (!rt) throw stzErr_("setup");
+    const call = (anon) => UrlFetchApp.fetch(STZ_DB + "/auth/v1/token?grant_type=refresh_token", {
+      method: "post", contentType: "application/json", headers: { apikey: anon },
+      payload: JSON.stringify({ refresh_token: rt }), muteHttpExceptions: true });
+    let r = call(stzAnon_());
+    if (r.getResponseCode() === 401) r = call(stzAnon_(true));         // ключ могли змінити
+    let j = {};
+    try { j = JSON.parse(r.getContentText()); } catch (e) {}
+    const code = r.getResponseCode();
+    if (code !== 200 || !j.access_token) {
+      if (code >= 400 && code < 500) throw stzErr_("auth", code + " " + (j.error_code || j.msg || j.error || ""));
+      throw stzErr_("down", "token " + code);
+    }
+    if (j.refresh_token && j.refresh_token !== rt) PROPS.setProperty("STEZHYNA_REFRESH", j.refresh_token);
+    PROPS.setProperty("STEZHYNA_OK", stamp_(new Date()));
+    try { cache_().put("stzAccess", j.access_token, Math.max(60, Math.min(21600, (Number(j.expires_in) || 3600) - 300))); } catch (e) {}
+    return j.access_token;
+  } finally { lock.releaseLock(); }
+}
+
+// Кілька запитів до бази за раз; на 401 — один повтор зі свіжим токеном
+function stzFetchAll_(reqs) {
+  const anon = stzAnon_();
+  const build = (tok) => reqs.map((q) => ({
+    url: STZ_DB + "/rest/v1/" + q.path, method: q.body ? "post" : "get", muteHttpExceptions: true,
+    contentType: "application/json", payload: q.body ? JSON.stringify(q.body) : undefined,
+    headers: { apikey: anon, Authorization: "Bearer " + tok, "Accept-Profile": STZ_SCHEMA, "Content-Profile": STZ_SCHEMA } }));
+  let rs = UrlFetchApp.fetchAll(build(stzAccess_()));
+  if (rs.some((r) => r.getResponseCode() === 401)) rs = UrlFetchApp.fetchAll(build(stzAccess_(true)));
+  return rs.map((r) => {
+    if (r.getResponseCode() !== 200) throw stzErr_(r.getResponseCode() === 401 ? "auth" : "down", "rest " + r.getResponseCode());
+    return JSON.parse(r.getContentText() || "null");
+  });
+}
+
+const stzTime_ = (t) => String(t || "").slice(0, 5);
+function stzDay_(d) {
+  if (!d || !d.is_published) return null;
+  const roles = {};
+  (d.duties || []).forEach((x) => {
+    const p = String(x.person || "").trim();
+    if (!p) return;
+    (roles[x.role] = roles[x.role] || []).indexOf(p) < 0 && roles[x.role].push(p);
+  });
+  const items = (d.entries || []).slice()
+    .sort((a, b) => stzTime_(a.starts_at).localeCompare(stzTime_(b.starts_at)) || (a.order_index || 0) - (b.order_index || 0))
+    .map((x) => {
+      const o = { s: stzTime_(x.starts_at), t: String(x.title || "").trim() };
+      const e = stzTime_(x.ends_at);
+      if (e && e !== o.s) o.e = e;
+      if (x.marker_code) o.m = String(x.marker_code);
+      if (x.theme) o.th = String(x.theme);
+      if (x.location) o.loc = String(x.location);
+      if (x.responsible) o.who = String(x.responsible);
+      if (x.notes) o.n = String(x.notes);
+      if (x.outside_osered) o.out = true;
+      return o;
+    }).filter((x) => x.t);
+  return { title: d.title ? String(d.title) : "", duty: STZ_ROLES.filter(([r]) => roles[r]).map(([r, label]) => ({ r: label, p: roles[r] })), items };
+}
+
+// Цей і наступний тиждень зі «Стежини» (з понеділка) + позначки (КСП → «Командний спорт»)
+function stzFetch_() {
+  const city = String(PROPS.getProperty("STEZHYNA_CITY") || "lviv_27").trim();
+  const now = new Date(), mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7), 12);
+  const keys = Array.from({ length: STZ_DAYS }, (_, i) => dayKey_(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i, 12)));
+  const res = stzFetchAll_([{ path: "schedule_markers?select=code,name,category&is_active=eq.true&order=order_index.asc" }]
+    .concat(keys.map((k) => ({ path: "rpc/schedule_day", body: { p_date: k, p_city: city } }))));
+  const markers = {};
+  (res[0] || []).forEach((m) => { if (m.code) markers[m.code] = { n: String(m.name || ""), c: String(m.category || "") }; });
+  const days = {};
+  keys.forEach((k, i) => { const d = stzDay_(res[i + 1]); if (d) days[k] = d; });
+  return { keys, days, markers };
+}
+
+// ---------------------------------------------------------------------------
+// Аркуш «Розклад» у таблиці сайту — те, що бачить сайт.
+// Скрипт кожні 15 хв переносить сюди розклад зі «Стежини». Рядок із галочкою «Не замінювати»
+// синхронізація не чіпає, і він ЗАМІНЮЄ пункт «Стежини» з тим самим часом початку
+// (для чергових — ту саму роль, для «Назви дня» — назву). Галочка + порожня назва — сховати пункт.
+// День, якого «Стежина» не віддала (ще не опублікований або «Стежина» лежить), лишається як є —
+// тож розклад можна скласти руками. Минулі дні сховані фільтром; старші за 60 днів — видаляються.
+// ---------------------------------------------------------------------------
+const SHEET_SCHED = "Розклад", SHEET_SCHED_DENY = "Розклад · без доступу";
+const SC_DATE = 1, SC_TYPE = 2, SC_START = 3, SC_END = 4, SC_TITLE = 5, SC_MARK = 6, SC_THEME = 7, SC_LOC = 8,
+      SC_WHO = 9, SC_NOTE = 10, SC_OUT = 11, SC_LOCK = 12, SC_SRC = 13, SC_COLS = 13;
+const SC_HEAD = ["Дата", "Тип", "Початок", "Кінець", "Назва / хто", "Позначка", "Тема", "Місце", "Відповідальні", "Примітка",
+                 "Поза осередком", "Не замінювати", "Звідки"];
+const SC_ITEM = "Пункт", SC_DAYTITLE = "Назва дня", SC_FROM_STZ = "Стежина", SC_FROM_HAND = "вручну";
+const SC_TYPES = [SC_DAYTITLE].concat(STZ_ROLES.map((r) => r[1]), [SC_ITEM]);
+const SC_KEEP_DAYS = 60, SC_TOKEN_ROW = 5;      // клітинка для токена: праворуч від таблиці (колонка O), рядок 5
+const SC_FILTER_FORMULA = '=NOT(A2+(A2="")*999999<TODAY())';
+
+function setupSchedule_(site) {
+  let sh = site.getSheetByName(SHEET_SCHED);
+  if (!sh) {
+    sh = site.insertSheet(SHEET_SCHED);
+    bold_(sh, SC_HEAD);
+    sh.setFrozenRows(1);
+    sh.getRange(2, SC_DATE, 999, 1).setNumberFormat("dd.MM.yyyy (ddd)");
+    sh.getRange(2, SC_START, 999, 2).setNumberFormat("@");                     // час — текстом «09:30», без перетворень
+    sh.getRange(2, SC_TYPE, 999, 1).setDataValidation(listRule_(SC_TYPES));
+    sh.getRange(2, SC_OUT, 999, 2).insertCheckboxes();
+    [[SC_DATE, 130], [SC_TYPE, 130], [SC_START, 70], [SC_END, 70], [SC_TITLE, 300], [SC_MARK, 80], [SC_THEME, 200],
+     [SC_LOC, 220], [SC_WHO, 160], [SC_NOTE, 200], [SC_OUT, 110], [SC_LOCK, 120], [SC_SRC, 90]].forEach(([c, w]) => sh.setColumnWidth(c, w));
+    sh.getRange(1, SC_COLS + 2).setValue("Розклад для сторінки «Розклад» на сайті. Кожні 15 хв скрипт оновлює його зі «Стежини».\n"
+      + "✏️ Щоб змінити пункт — виправ рядок і постав галочку «Не замінювати»: синхронізація його не чіпатиме, а пункт «Стежини» з тим самим "
+      + "часом початку (чергового з тією ж роллю) сховає.\n➕ Свій пункт — додай рядок (дата, тип «Пункт», час, назва) з галочкою.\n"
+      + "🙈 Прибрати пункт «Стежини» — галочка й порожня назва.\n🛟 «Стежина» лежить або день ще не опублікований — пиши розклад сам: "
+      + "дні, яких «Стежина» не віддала, не перезаписуються.\nМинулі дні сховані фільтром (зняти — «Фільтр» у колонці «Дата»).").setWrap(true);
+    sh.setColumnWidth(SC_COLS + 2, 420);
+  }
+  if (!String(sh.getRange(SC_TOKEN_ROW - 1, SC_COLS + 2).getValue()).trim())
+    sh.getRange(SC_TOKEN_ROW - 1, SC_COLS + 2).setValue("🔑 Токен «Стежини»: встав у клітинку нижче й запусти stezhynaCheck (або зачекай до 15 хв). "
+      + "Скрипт забере його у властивості скрипта й очистить клітинку.").setWrap(true);
+  if (!sh.getFilter()) sh.getRange(1, 1, sh.getMaxRows(), SC_COLS).createFilter();
+  sh.getFilter().setColumnFilterCriteria(SC_DATE, SpreadsheetApp.newFilterCriteria().whenFormulaSatisfied(SC_FILTER_FORMULA).build());
+
+  let deny = site.getSheetByName(SHEET_SCHED_DENY);
+  if (!deny) {
+    deny = site.insertSheet(SHEET_SCHED_DENY);
+    bold_(deny, ["Ім'я", "Чому (для себе)"]);
+    deny.setFrozenRows(1);
+    deny.setColumnWidth(1, 300); deny.setColumnWidth(2, 300);
+    deny.getRange(1, 4).setValue("Кому НЕ показувати розклад. Для цих людей сторінки «Розклад» на сайті немає зовсім: ні в меню, ні на головній, "
+      + "а за прямим посиланням — «сторінки не існує». Гості (хто не ввійшов) розкладу теж не бачать.").setWrap(true);
+    deny.setColumnWidth(4, 420);
+  }
+  const names = people_().list.slice(0, 450);
+  if (names.length) deny.getRange(2, 1, 300, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(names, true).setAllowInvalid(true).build());
+  return sh;
+}
+
+// «9:00», «9.00», час-дата з таблиці → «09:00»
+function scTime_(v) {
+  if (v instanceof Date) return stamp_(v, "HH:mm");
+  const m = String(v == null ? "" : v).trim().match(/^(\d{1,2})[:.\s](\d{2})/);
+  return m ? (m[1].length === 1 ? "0" : "") + m[1] + ":" + m[2] : "";
+}
+function scDate_(v) {
+  if (v instanceof Date) return dayKey_(v);
+  const m = String(v == null ? "" : v).trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  return m ? m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2) : "";
+}
+const scDateObj_ = (k) => { const p = k.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2], 12); };
+
+function scRead_(sh) {
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, SC_COLS).getValues().map((r) => ({
+    d: scDate_(r[SC_DATE - 1]), type: String(r[SC_TYPE - 1] || "").trim() || SC_ITEM, s: scTime_(r[SC_START - 1]), e: scTime_(r[SC_END - 1]),
+    t: String(r[SC_TITLE - 1] || "").trim(), m: String(r[SC_MARK - 1] || "").trim(), th: String(r[SC_THEME - 1] || "").trim(),
+    loc: String(r[SC_LOC - 1] || "").trim(), who: String(r[SC_WHO - 1] || "").trim(), n: String(r[SC_NOTE - 1] || "").trim(),
+    out: r[SC_OUT - 1] === true, lock: r[SC_LOCK - 1] === true, src: String(r[SC_SRC - 1] || "").trim(),
+    blank: r.every((v) => v === "" || v === false || v == null), raw0: r[SC_DATE - 1],
+  })).filter((x) => !x.blank);                                                 // рядки без дати теж тримаємо: їх, може, саме заповнюють
+}
+const scOrder_ = (x) => (SC_TYPES.indexOf(x.type) < 0 ? SC_TYPES.length : SC_TYPES.indexOf(x.type));
+const scRow_ = (x) => [x.d ? scDateObj_(x.d) : x.raw0 == null ? "" : x.raw0, x.type].concat(["s", "e", "t", "m", "th", "loc", "who", "n"].map((f) => x[f] || ""),
+  [!!x.out, !!x.lock, x.src || (x.lock ? SC_FROM_HAND : "")]);
+
+// Злиття: дні, що прийшли зі «Стежини», замінюються (крім рядків із галочкою), решта — як були
+function scMerge_(rows, fetched) {
+  const oldest = dayKey_(new Date(Date.now() - SC_KEEP_DAYS * 864e5));
+  const out = rows.filter((x) => !x.d || (x.d >= oldest && (!fetched[x.d] || x.lock)));
+  Object.keys(fetched).forEach((k) => {
+    const day = fetched[k], locked = rows.filter((x) => x.d === k && x.lock);
+    const taken = (type, s) => locked.some((x) => x.type === type && (type !== SC_ITEM || x.s === s));
+    if (day.title && !taken(SC_DAYTITLE)) out.push({ d: k, type: SC_DAYTITLE, s: "", e: "", t: day.title, src: SC_FROM_STZ });
+    day.duty.forEach((x) => { if (!taken(x.r)) out.push({ d: k, type: x.r, s: "", e: "", t: x.p.join(", "), src: SC_FROM_STZ }); });
+    day.items.forEach((it) => {
+      if (taken(SC_ITEM, it.s)) return;
+      out.push({ d: k, type: SC_ITEM, s: it.s, e: it.e || "", t: it.t, m: it.m || "", th: it.th || "", loc: it.loc || "", who: it.who || "", n: it.n || "", out: !!it.out, src: SC_FROM_STZ });
+    });
+  });
+  return out.sort((a, b) => (!a.d - !b.d) || a.d.localeCompare(b.d) || scOrder_(a) - scOrder_(b) || a.s.localeCompare(b.s));   // без дати — у кінці
+}
+
+function scWrite_(sh, rows) {
+  // getLastRow рахує й порожні рядки з галочками (FALSE), тож межу даних шукаємо самі
+  const raw = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, SC_COLS).getValues() : [];
+  const isBlank = (r) => r.every((v) => v === "" || v === false || v == null);
+  let used = raw.length;
+  while (used > 0 && isBlank(raw[used - 1])) used--;
+  const vals = rows.map(scRow_);
+  const norm = (r) => r.map((c, j) => (j === SC_DATE - 1 ? scDate_(c) || c : j === SC_START - 1 || j === SC_END - 1 ? scTime_(c) : c == null ? "" : c));
+  if (JSON.stringify(raw.slice(0, used).map(norm)) === JSON.stringify(vals.map(norm))) return false;
+  if (vals.length) sh.getRange(2, 1, vals.length, SC_COLS).setValues(vals);
+  if (used > vals.length) sh.getRange(vals.length + 2, 1, used - vals.length, SC_COLS)
+    .setValues(Array.from({ length: used - vals.length }, () => ["", "", "", "", "", "", "", "", "", "", false, false, ""]));
+  refreshFilter_(sh);
+  return true;
+}
+
+// Токен можна вставити просто в клітинку аркуша «Розклад» (якщо властивості скрипта не зберігаються):
+// забираємо у властивості, клітинку чистимо. Токен одноразовий — після першого ж оновлення він уже нічого не відкриває.
+function scTakeToken_(sh) {
+  const cell = sh.getRange(SC_TOKEN_ROW, SC_COLS + 2), v = String(cell.getValue() || "").trim();
+  if (!v || /^[✅⚠]/.test(v)) return false;
+  if (!/^[A-Za-z0-9._-]{6,}$/.test(v)) { cell.setValue("⚠️ Це не схоже на токен — встав лише сам токен, без лапок і пробілів"); return false; }
+  PROPS.setProperty("STEZHYNA_REFRESH", v);
+  try { cache_().removeAll(["stzAccess"]); } catch (e) {}
+  cell.setValue("✅ Токен прийнято " + stamp_(new Date()));
+  return true;
+}
+
+// Синхронізація зі «Стежиною» → аркуш. Повертає {ok, kind?, days, changed}
+function scSync_() {
+  const sh = siteSheet_(SHEET_SCHED) || setupSchedule_(site_());
+  scTakeToken_(sh);
+  const say = (t) => { try { sh.getRange(2, SC_COLS + 2).setValue(t); } catch (e) {} };
+  let got;
+  try { got = stzFetch_(); }
+  catch (err) {
+    const kind = (err && err.stz) || "down";
+    say("❌ " + stamp_(new Date()) + " — " + (STZ_MSG[kind] || STZ_MSG.down) + ". На сайті — те, що зараз в аркуші.");
+    console.warn(String(err && err.message || err));
+    return { ok: false, kind, days: 0, changed: false };
+  }
+  if (Object.keys(got.markers).length) PROPS.setProperty("STEZHYNA_MARKERS", JSON.stringify(got.markers));
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let changed = false;
+  try { changed = scWrite_(sh, scMerge_(scRead_(sh), got.days)); }
+  finally { lock.releaseLock(); }
+  if (changed) dropCache_(["sched"]);
+  PROPS.setProperty("STEZHYNA_SYNC", stamp_(new Date(), "dd.MM HH:mm"));
+  say("✅ " + stamp_(new Date()) + " — оновлено зі «Стежини» (днів: " + Object.keys(got.days).length + ")");
+  return { ok: true, days: Object.keys(got.days).length, changed };
+}
+
+// Для сайту: цей і наступний тиждень з аркуша
+function schedule_() {
+  return cached_("sched", () => {
+    const now = new Date(), mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7), 12);
+    const from = dayKey_(mon), to = dayKey_(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + STZ_DAYS - 1, 12));
+    const sh = siteSheet_(SHEET_SCHED), days = {};
+    (sh ? scRead_(sh) : []).filter((x) => x.d >= from && x.d <= to).sort((a, b) => a.d.localeCompare(b.d) || a.s.localeCompare(b.s)).forEach((x) => {
+      if (!x.t) return;                                                        // порожня назва — сховано
+      const day = days[x.d] = days[x.d] || { title: "", duty: [], items: [] };
+      if (x.type === SC_DAYTITLE) day.title = x.t;
+      else if (x.type !== SC_ITEM && SC_TYPES.indexOf(x.type) >= 0) day.duty.push({ r: x.type, p: x.t.split(/\s*[,;\n]\s*/).filter(Boolean) });
+      else {
+        const o = { s: x.s, t: x.t };
+        if (x.e && x.e !== x.s) o.e = x.e;
+        ["m", "th", "loc", "who", "n"].forEach((f) => { if (x[f]) o[f] = x[f]; });
+        if (x.out) o.out = true;
+        day.items.push(o);
+      }
+    });
+    Object.keys(days).forEach((k) => days[k].duty.sort((a, b) => SC_TYPES.indexOf(a.r) - SC_TYPES.indexOf(b.r)));
+    let markers = {};
+    try { markers = JSON.parse(PROPS.getProperty("STEZHYNA_MARKERS") || "{}"); } catch (e) {}
+    return { today: dayKey_(now), from, to, days, markers, at: String(PROPS.getProperty("STEZHYNA_SYNC") || "") };
+  });
+}
+
+// Хто НЕ бачить розклад (аркуш «Розклад · без доступу»)
+function schedDeny_() {
+  return cached_("schedDeny", () => {
+    const sh = siteSheet_(SHEET_SCHED_DENY);
+    if (!sh || sh.getLastRow() < 2) return [];
+    return sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim().toLowerCase()).filter(Boolean);
+  });
+}
+const canSchedule_ = (who) => !!(who && who.ok && schedDeny_().indexOf(String(who.name).trim().toLowerCase()) < 0);
+
+// Запусти вручну після того, як вписав STEZHYNA_REFRESH: створює аркуші, тягне розклад, ставить тригер на кожні 15 хв.
+function stezhynaCheck() {
+  try { cache_().removeAll(["stzAccess", "sched"]); } catch (e) {}
+  setupSchedule_(site_());
+  ScriptApp.getProjectTriggers().forEach((t) => { if (t.getHandlerFunction() === "stezhynaKeepAlive") ScriptApp.deleteTrigger(t); });
+  if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === "stezhynaSync"))
+    ScriptApp.newTrigger("stezhynaSync").timeBased().everyMinutes(15).create();
+  const r = scSync_();
+  if (r.ok) Logger.log("✅ «Стежина» відповідає. Днів у розкладі: " + r.days + (r.changed ? " — аркуш «Розклад» оновлено" : " — без змін"));
+  else Logger.log("❌ " + (STZ_MSG[r.kind] || STZ_MSG.down) + ". Аркуш «Розклад» не змінено.");
+}
+// Тригер кожні 15 хв (і він же тримає токен «Стежини» живим)
+function stezhynaSync() {
+  const sh = siteSheet_(SHEET_SCHED);
+  if (!PROPS.getProperty("STEZHYNA_REFRESH") && !(sh && scTakeToken_(sh))) return;
+  scSync_();
+}
+
+// ============================================================================
 // Веб-застосунок
 // ============================================================================
 function json_(o) {
@@ -1753,6 +2085,7 @@ function doGet(e) {
       Object.assign(res, whoJson_(who));
       if (who && who.newToken) res.newToken = who.newToken;
       if (who && who.ok) res.notices = noticesFor_(who.name);
+      res.sched = canSchedule_(who);                // показувати «Розклад» у меню (гостям і людям зі списку «без доступу» — ні)
       if (who && who.ok && p.page) presence_(who.name, String(p.page).slice(0, 80), String(p.ua || "").slice(0, 40), false);
     }
     return json_(res);
@@ -1786,6 +2119,12 @@ function doGet(e) {
       (r === ROLE_HEAD ? heads : r === ROLE_MENTOR ? mentors : students).push(n);
     });
     return json_({ ok: true, name: who.name, role: who.role, heads, mentors, students, left: ppl.left });
+  }
+  if (p.schedule) {                                  // «Розклад» (аркуш «Розклад», живиться зі «Стежини») — лише для своїх і не зі списку «без доступу»
+    const who = whoBySession_(p.token);
+    if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+    if (!canSchedule_(who)) return json_({ ok: false, hidden: true, error: "Сторінку не знайдено" });   // для цих людей розкладу «немає»
+    return json_(Object.assign({ ok: true, name: who.name }, schedule_()));
   }
   if (p.f4cal) {                                     // «Розклад F4»: хто коли на F4 (без причин) — лише для своїх
     const who = whoBySession_(p.token);

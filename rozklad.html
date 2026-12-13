@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <title>УАЛ | Розклад</title>
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css?v=20261200">
+</head>
+<body>
+<main>
+  <div class="wrap">
+    <section class="hero">
+      <span class="eyebrow">Розклад</span>
+      <h1>Розклад <span>дня</span></h1>
+      <p class="lead">Що, коли й де, хто сьогодні черговий. Розклад береться зі «Стежини» й оновлюється сам.</p>
+    </section>
+    <div id="out"><div class="card"><div class="skeleton"></div></div></div>
+  </div>
+</main>
+<script src="assets/core.js?v=20261186"></script>
+<script>
+const out = document.getElementById("out");
+const LOCAL = /^(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)$/.test(location.hostname);
+const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
+const WD_LONG = ["понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота", "неділя"];
+const MON = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
+// кольори напрямів «Стежини» (категорія позначки)
+const CAT = { "Фізичний": "#3fa36b", "Емоційний": "#f08da0", "Інтелектуальний": "#8b86d9", "Суспільний": "#e8a33d", "Велике каміння": "#e07a5f", "Інші програмні елементи": "#8f93ad" };
+
+let D = null, SEL = "", MODE = "day", WEEK = 0;
+
+const pad = (n) => String(n).padStart(2, "0");
+const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dateOf = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d, 12); };
+const addDays = (d, n) => { const x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; };
+const wdOf = (k) => (dateOf(k).getDay() + 6) % 7;
+const nice = (k) => { const d = dateOf(k); return `${d.getDate()} ${MON[d.getMonth()]}`; };
+const mins = (t) => { const [h, m] = String(t || "").split(":").map(Number); return h * 60 + (m || 0); };
+const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+const keys = () => Array.from({ length: 14 }, (_, i) => keyOf(addDays(dateOf(D.from), i)));
+const marker = (it) => (it.m && D.markers[it.m]) || null;
+const colorOf = (it) => { const m = marker(it); return (m && CAT[m.c]) || "var(--line)"; };
+const isMeal = (it) => /сніданок|обід|вечеря/i.test(it.t);
+const mapUrl = (loc) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(loc + ", Львів");
+
+// що йде зараз і що далі (лише для сьогодні)
+function nowNext(items) {
+  const n = nowMin();
+  let cur = -1, next = -1;
+  items.forEach((it, i) => {
+    const s = mins(it.s), e = it.e ? mins(it.e) : s + 1;
+    if (s <= n && n < e) cur = i;   // якщо пунктів одночасно кілька — беремо останній, що почався
+    if (s > n && next < 0) next = i;
+  });
+  return { cur, next };
+}
+
+function item(it, i, st) {
+  const m = marker(it), now = st && st.cur === i, past = st && !now && (it.e ? mins(it.e) : mins(it.s) + 1) <= nowMin();
+  const left = now && it.e ? mins(it.e) - nowMin() : 0;
+  const tags = [
+    m ? `<span class="rz-tag" style="--acc:${colorOf(it)}" title="${esc(m.c)}">${esc(it.m)} · ${esc(m.n)}</span>` : "",
+    it.th ? `<span class="rz-tag th">${esc(it.th)}</span>` : "",
+    it.out ? `<span class="rz-tag out">поза осередком</span>` : "",
+  ].join("");
+  const meta = [
+    it.loc ? `<span>📍 <a href="${mapUrl(it.loc)}" target="_blank" rel="noopener">${esc(it.loc)}</a></span>` : "",
+    it.n ? `<span>📝 ${esc(it.n)}</span>` : "",
+    it.who ? `<span>👤 ${esc(it.who)}</span>` : "",
+  ].join("");
+  return `<li class="rz-it${now ? " now" : ""}${past ? " past" : ""}${isMeal(it) ? " meal" : ""}" style="--acc:${colorOf(it)}">
+    <div class="rz-tm"><b>${esc(it.s)}</b>${it.e ? `<small>${esc(it.e)}</small>` : ""}</div>
+    <div class="rz-bd">
+      <div class="rz-tt">${esc(it.t)}${now ? `<em>зараз${left > 0 ? ` · ще ${left} хв` : ""}</em>` : ""}</div>
+      ${tags ? `<div class="rz-tags">${tags}</div>` : ""}
+      ${meta ? `<div class="rz-meta">${meta}</div>` : ""}
+    </div>
+  </li>`;
+}
+
+function dutyCard(day) {
+  if (!day || !day.duty.length) return "";
+  return `<div class="card rz-duty">${day.duty.map((d) => `<div><span>${esc(d.r)}</span><b>${d.p.map(esc).join(", ")}</b></div>`).join("")}</div>`;
+}
+
+function strip() {
+  const ks = keys(), from = WEEK * 7;
+  return `<div class="rz-strip" role="tablist" aria-label="День">${ks.slice(from, from + 7).map((k) => {
+    const d = dateOf(k), has = !!D.days[k];
+    return `<button type="button" role="tab" data-day="${k}" aria-selected="${k === SEL}" class="${[k === SEL && "on", k === D.today && "today", !has && "none", k < D.today && "past", wdOf(k) >= 5 && "we"].filter(Boolean).join(" ")}">
+      <span>${WD[wdOf(k)]}</span><b>${d.getDate()}</b>${k === D.today ? "<i>сьогодні</i>" : ""}</button>`;
+  }).join("")}</div>`;
+}
+
+function dayView() {
+  const day = D.days[SEL], isToday = SEL === D.today;
+  if (!day) return `<div class="card rz-empty"><h3>${WD_LONG[wdOf(SEL)][0].toUpperCase() + WD_LONG[wdOf(SEL)].slice(1)}, ${nice(SEL)}</h3>
+    <p>Розклад на цей день ще не опублікували в «Стежині». Зазвичай його викладають напередодні тижня.</p></div>`;
+  const st = isToday ? nowNext(day.items) : null;
+  let banner = "";
+  if (st) {
+    const cur = day.items[st.cur], nx = day.items[st.next];
+    if (cur || nx) banner = `<div class="rz-now">
+      ${cur ? `<div><span>Зараз</span><b>${esc(cur.t)}</b>${cur.e ? `<small>до ${esc(cur.e)}</small>` : ""}</div>` : ""}
+      ${nx ? `<div><span>Далі</span><b>${esc(nx.t)}</b><small>о ${esc(nx.s)}</small></div>` : ""}</div>`;
+    else if (day.items.length) banner = `<div class="rz-now done"><div><span>На сьогодні все</span><b>Добраніч 🌙</b></div></div>`;
+  }
+  return `<div class="rz-day">
+    <div class="rz-dh"><h2>${WD_LONG[wdOf(SEL)][0].toUpperCase() + WD_LONG[wdOf(SEL)].slice(1)}, ${nice(SEL)}</h2>${day.title ? `<p>${esc(day.title)}</p>` : ""}</div>
+    ${banner}${dutyCard(day)}
+    <ol class="rz-list">${day.items.map((it, i) => item(it, i, st)).join("")}</ol>
+  </div>`;
+}
+
+function weekView() {
+  const ks = keys().slice(WEEK * 7, WEEK * 7 + 7);
+  return `<div class="rz-week">${ks.map((k) => {
+    const day = D.days[k], st = k === D.today && day ? nowNext(day.items) : null;
+    return `<section class="rz-wd${k === D.today ? " today" : ""}${k < D.today ? " past" : ""}${day ? "" : " none"}">
+      <button type="button" class="rz-wdh" data-open="${k}"><span>${WD[wdOf(k)]}</span><b>${dateOf(k).getDate()}</b><small>${MON[dateOf(k).getMonth()]}</small>${k === D.today ? "<i>сьогодні</i>" : ""}</button>
+      ${day ? `<ul>${day.items.filter((it) => !isMeal(it)).map((it) => {
+        const i = day.items.indexOf(it);
+        return `<li class="${st && st.cur === i ? "now" : ""}" style="--acc:${colorOf(it)}"><time>${esc(it.s)}</time><span>${esc(it.t)}</span></li>`; }).join("")}</ul>`
+        : `<p>ще не опубліковано</p>`}
+    </section>`;
+  }).join("")}</div>`;
+}
+
+function legend() {
+  const used = new Set();
+  Object.values(D.days).forEach((d) => d.items.forEach((it) => { const m = marker(it); if (m && CAT[m.c]) used.add(m.c); }));
+  return used.size ? `<div class="fr-legend rz-legend">${[...used].map((c) => `<span><i style="background:${CAT[c]}"></i>${esc(c)}</span>`).join("")}</div>` : "";
+}
+
+function render() {
+  const ks = keys(), w0 = ks.slice(0, 7), w1 = ks.slice(7);
+  const span = (a) => { const s = dateOf(a[0]), e = dateOf(a[6]); return s.getMonth() === e.getMonth() ? `${s.getDate()}–${e.getDate()} ${MON[e.getMonth()]}` : `${nice(a[0])} – ${nice(a[6])}`; };
+  out.innerHTML = `
+    <div class="rz-bar">
+      <div class="fr-filter" role="group" aria-label="Вигляд">
+        <button type="button" data-mode="day" class="${MODE === "day" ? "on" : ""}" aria-pressed="${MODE === "day"}">День</button>
+        <button type="button" data-mode="week" class="${MODE === "week" ? "on" : ""}" aria-pressed="${MODE === "week"}">Тиждень</button>
+      </div>
+      <div class="fr-filter" role="group" aria-label="Тиждень">
+        <button type="button" data-week="0" class="${WEEK === 0 ? "on" : ""}" aria-pressed="${WEEK === 0}" title="${span(w0)}">Цей тиждень</button>
+        <button type="button" data-week="1" class="${WEEK === 1 ? "on" : ""}" aria-pressed="${WEEK === 1}" title="${span(w1)}">Наступний</button>
+      </div>
+      ${SEL !== D.today ? `<button type="button" class="btn ghost rz-today" data-day="${D.today}">Сьогодні</button>` : ""}
+    </div>
+    ${MODE === "day" ? strip() + dayView() : weekView()}
+    ${legend()}
+    <p class="rz-src">Джерело: <a href="https://stezhyna.ual.ua/schedule" target="_blank" rel="noopener">«Стежина»</a>${D.at ? ` · востаннє звірено ${esc(D.at)}` : ""}</p>`;
+}
+
+out.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mode],[data-week],[data-day],[data-open]");
+  if (!b) return;
+  if (b.dataset.mode) MODE = b.dataset.mode;
+  if (b.dataset.week) { WEEK = Number(b.dataset.week); const ks = keys().slice(WEEK * 7, WEEK * 7 + 7); if (ks.indexOf(SEL) < 0) SEL = ks.indexOf(D.today) >= 0 ? D.today : ks[0]; }
+  if (b.dataset.day || b.dataset.open) { SEL = b.dataset.day || b.dataset.open; WEEK = keys().indexOf(SEL) >= 7 ? 1 : 0; if (b.dataset.open) MODE = "day"; }
+  render();
+});
+// «зараз» рухається сам
+setInterval(() => { if (D && MODE === "day" && SEL === D.today) render(); }, 60000);
+
+// гостям і людям зі списку «без доступу» — так, ніби сторінки немає
+function notFound() {
+  document.querySelector(".hero").innerHTML = `<span class="eyebrow">Помилка 404</span><h1>Такої сторінки <span>немає</span></h1>
+    <p class="lead">Можливо, посилання застаріло або в адресі описка.</p>`;
+  out.innerHTML = `<a class="btn" href="./">На головну</a>`;
+  const t = () => { document.title = "УАЛ | Сторінку не знайдено"; };
+  t(); setTimeout(t, 0); window.addEventListener("load", t);
+}
+
+// локальний перегляд без входу: вигаданий розклад
+function demo() {
+  const t = new Date(), today = new Date(t.getFullYear(), t.getMonth(), t.getDate(), 12), mon = addDays(today, -((today.getDay() + 6) % 7));
+  const base = (wd) => [
+    { s: "07:00", e: "08:00", t: wd % 2 ? "🏀 Баскетбол" : "🏃 Біг", m: wd % 2 ? "КСП" : "БІГ", th: "Здоровий спосіб життя" },
+    { s: "09:00", e: "09:01", t: "Хвилина памʼяті" },
+    { s: "09:01", e: "09:40", t: "🥗 Сніданок" },
+    { s: "09:40", e: "10:20", t: "🛫 Чек-ін", m: "ЧІ", who: "Оля і Марта" },
+    { s: "10:20", e: "12:20", t: "🇬🇧 Англійська мова", m: "А" },
+    { s: "12:40", e: "14:00", t: "Лекція: як працює громада", m: "НЛ", th: "Місцеве самоврядування", loc: "вул. Прикладна, 1", n: "зала на 2 поверсі" },
+    { s: "14:00", e: "15:00", t: "🥗 Обід" },
+    { s: "15:00", e: "16:30", t: "💼 Робота в департаментах", m: "С" },
+    { s: "16:40", e: "18:00", t: "Підготовка вертепу", m: "Т", out: wd === 3 },
+    { s: "18:00", e: "19:00", t: "🥗 Вечеря" },
+    { s: "20:40", e: "21:20", t: "🛬 Чек-аут", m: "ЧА" },
+    { s: "22:00", t: "✔️ Перерахунок" },
+  ];
+  const days = {};
+  for (let i = 0; i < 10; i++) {
+    const k = keyOf(addDays(mon, i)), wd = i % 7;
+    days[k] = { title: wd === 5 ? "День рефлексії" : "", items: wd === 6 ? [{ s: "18:00", e: "22:00", t: "Повернення в осередок" }] : base(wd),
+      duty: [{ r: "Черговий ментор", p: ["Ментор Приклад"] }, { r: "Студ. адмін", p: ["Студент Приклад"] }, { r: "Нічний ментор", p: ["Ментор Приклад"] }] };
+  }
+  D = { today: keyOf(today), from: keyOf(mon), days, at: "",
+    markers: { КСП: { n: "Командний спорт", c: "Фізичний" }, БІГ: { n: "Тренування з бігу", c: "Фізичний" }, ЧІ: { n: "Чекін", c: "Інші програмні елементи" },
+      ЧА: { n: "Чекаут", c: "Інші програмні елементи" }, А: { n: "Англійська", c: "Інтелектуальний" }, НЛ: { n: "Національні лектори", c: "Інтелектуальний" },
+      С: { n: "Самоврядування", c: "Суспільний" }, Т: { n: "Творчість", c: "Емоційний" } } };
+  SEL = D.today;
+  render();
+  out.insertAdjacentHTML("beforebegin", `<div class="warn-box" style="margin-bottom:16px">🧪 Локальний перегляд: вигаданий розклад. На сайті тут буде справжній зі «Стежини», і лише для тих, хто ввійшов.</div>`);
+}
+
+async function load() {
+  if (LOCAL && !UAL.token) return demo();
+  if (!UAL.token) return notFound();
+  let r;
+  try { r = await (await fetch(UAL_API_URL + "?schedule=1&token=" + encodeURIComponent(UAL.token) + "&t=" + Date.now())).json(); }
+  catch (e) { out.innerHTML = `<div class="warn-box">⚠️ Не вдалося зв'язатися з сервером. Онови сторінку.</div>`; return; }
+  if (r.auth === false) { UAL.clearIdentity(); return notFound(); }
+  if (r.hidden) return notFound();
+  if (!r.ok || !r.days) {
+    out.innerHTML = `<div class="card"><h3>🛠 Розклад тимчасово недоступний</h3><p>${esc(r.error || "Зайди трохи пізніше.")}</p>
+      <p><a class="sk-link" href="https://stezhyna.ual.ua/schedule" target="_blank" rel="noopener">Відкрити розклад у «Стежині» →</a></p></div>`;
+    return;
+  }
+  D = r; SEL = D.today;
+  render();
+}
+load();
+</script>
+<script src="assets/site.js?v=20261200"></script>
+</body>
+</html>
