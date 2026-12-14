@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261200">
+  <link rel="stylesheet" href="assets/style.css?v=20261210">
 </head>
 <body>
 <main>
@@ -24,7 +24,8 @@
     <div id="out"><div class="card"><div class="skeleton"></div></div></div>
   </div>
 </main>
-<script src="assets/core.js?v=20261186"></script>
+<script src="assets/timeline-data.js?v=20261201"></script>
+<script src="assets/core.js?v=20261210"></script>
 <script>
 const out = document.getElementById("out");
 const LOCAL = /^(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)$/.test(location.hostname);
@@ -48,6 +49,11 @@ const keys = () => Array.from({ length: 14 }, (_, i) => keyOf(addDays(dateOf(D.f
 const marker = (it) => (it.m && D.markers[it.m]) || null;
 const colorOf = (it) => { const m = marker(it); return (m && CAT[m.c]) || "var(--line)"; };
 const isMeal = (it) => /сніданок|обід|вечеря/i.test(it.t);
+// канікули з таймлайну (assets/timeline-data.js — ті самі дані, що й на сторінці «Таймлайн»)
+const HOLS = (typeof MODULES !== "undefined" ? MODULES : []).flatMap((m) => m.months.flatMap((x) => x.events)).filter((e) => e.kind === "holiday" && e.from && e.to);
+const holOf = (k) => HOLS.find((h) => h.from <= k && k <= h.to) || null;
+const ddmm = (k) => k.slice(8) + "." + k.slice(5, 7);
+const f4Of = (k) => (D.f4 && D.f4[k]) || [];
 const mapUrl = (loc) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(loc + ", Львів");
 
 // що йде зараз і що далі (лише для сьогодні)
@@ -94,15 +100,26 @@ function strip() {
   const ks = keys(), from = WEEK * 7;
   return `<div class="rz-strip" role="tablist" aria-label="День">${ks.slice(from, from + 7).map((k) => {
     const d = dateOf(k), has = !!D.days[k];
-    return `<button type="button" role="tab" data-day="${k}" aria-selected="${k === SEL}" class="${[k === SEL && "on", k === D.today && "today", !has && "none", k < D.today && "past", wdOf(k) >= 5 && "we"].filter(Boolean).join(" ")}">
+    return `<button type="button" role="tab" data-day="${k}" aria-selected="${k === SEL}" title="${holOf(k) ? esc(holOf(k).t) : ""}" class="${[k === SEL && "on", k === D.today && "today", !has && "none", k < D.today && "past", wdOf(k) >= 5 && "we", holOf(k) && "hol"].filter(Boolean).join(" ")}">
       <span>${WD[wdOf(k)]}</span><b>${d.getDate()}</b>${k === D.today ? "<i>сьогодні</i>" : ""}</button>`;
   }).join("")}</div>`;
 }
 
+function holCard(k) {
+  const h = holOf(k);
+  if (!h) return "";
+  const parts = [k === h.from && h.out ? `виїзд з ${h.out}` : "", k === h.to && h.back ? `повернення до ${h.back}` : ""].filter(Boolean).join(" · ");
+  return `<div class="rz-hol"><b>🏖 ${esc(h.t)}</b><span>${ddmm(h.from)} – ${ddmm(h.to)}${parts ? " · " + parts : ""}</span></div>`;
+}
+function f4Card(k) {
+  const f = f4Of(k);
+  return f.length ? `<div class="rz-f4"><span>На F4 (дозволено)</span><b>${f.map(esc).join(", ")}</b></div>` : "";
+}
 function dayView() {
-  const day = D.days[SEL], isToday = SEL === D.today;
-  if (!day) return `<div class="card rz-empty"><h3>${WD_LONG[wdOf(SEL)][0].toUpperCase() + WD_LONG[wdOf(SEL)].slice(1)}, ${nice(SEL)}</h3>
-    <p>Розклад на цей день ще не опублікували в «Стежині». Зазвичай його викладають напередодні тижня.</p></div>`;
+  const day = D.days[SEL], isToday = SEL === D.today, h = holOf(SEL);
+  if (!day) return `<div class="rz-day"><div class="rz-dh"><h2>${WD_LONG[wdOf(SEL)][0].toUpperCase() + WD_LONG[wdOf(SEL)].slice(1)}, ${nice(SEL)}</h2></div>
+    ${holCard(SEL)}${f4Card(SEL)}
+    ${h && SEL !== h.from && SEL !== h.to ? "" : `<div class="card rz-empty"><p>Розклад на цей день ще не опублікували в «Стежині». Зазвичай його викладають напередодні тижня.</p></div>`}</div>`;
   const st = isToday ? nowNext(day.items) : null;
   let banner = "";
   if (st) {
@@ -114,7 +131,7 @@ function dayView() {
   }
   return `<div class="rz-day">
     <div class="rz-dh"><h2>${WD_LONG[wdOf(SEL)][0].toUpperCase() + WD_LONG[wdOf(SEL)].slice(1)}, ${nice(SEL)}</h2>${day.title ? `<p>${esc(day.title)}</p>` : ""}</div>
-    ${banner}${dutyCard(day)}
+    ${holCard(SEL)}${banner}${dutyCard(day)}${f4Card(SEL)}
     <ol class="rz-list">${day.items.map((it, i) => item(it, i, st)).join("")}</ol>
   </div>`;
 }
@@ -123,12 +140,14 @@ function weekView() {
   const ks = keys().slice(WEEK * 7, WEEK * 7 + 7);
   return `<div class="rz-week">${ks.map((k) => {
     const day = D.days[k], st = k === D.today && day ? nowNext(day.items) : null;
-    return `<section class="rz-wd${k === D.today ? " today" : ""}${k < D.today ? " past" : ""}${day ? "" : " none"}">
+    const h = holOf(k), f = f4Of(k);
+    return `<section class="rz-wd${k === D.today ? " today" : ""}${k < D.today ? " past" : ""}${day ? "" : " none"}${h ? " hol" : ""}">
       <button type="button" class="rz-wdh" data-open="${k}"><span>${WD[wdOf(k)]}</span><b>${dateOf(k).getDate()}</b><small>${MON[dateOf(k).getMonth()]}</small>${k === D.today ? "<i>сьогодні</i>" : ""}</button>
-      ${day ? `<ul>${day.items.filter((it) => !isMeal(it)).map((it) => {
+      <div class="rz-wb">${h && day ? `<p class="rz-whol">🏖 ${esc(h.t)}</p>` : ""}${day ? `<ul>${day.items.filter((it) => !isMeal(it)).map((it) => {
         const i = day.items.indexOf(it);
         return `<li class="${st && st.cur === i ? "now" : ""}" style="--acc:${colorOf(it)}"><time>${esc(it.s)}</time><span>${esc(it.t)}</span></li>`; }).join("")}</ul>`
-        : `<p>ще не опубліковано</p>`}
+        : `<p>${h ? "🏖 " + esc(h.t) : "ще не опубліковано"}</p>`}
+      ${f.length ? `<p class="rz-wf4" title="${esc(f.join(", "))}">F4: ${f.length === 1 ? esc(f[0]) : f.length + " люд."}</p>` : ""}</div>
     </section>`;
   }).join("")}</div>`;
 }
@@ -202,7 +221,7 @@ function demo() {
     days[k] = { title: wd === 5 ? "День рефлексії" : "", items: wd === 6 ? [{ s: "18:00", e: "22:00", t: "Повернення в осередок" }] : base(wd),
       duty: [{ r: "Черговий ментор", p: ["Ментор Приклад"] }, { r: "Студ. адмін", p: ["Студент Приклад"] }, { r: "Нічний ментор", p: ["Ментор Приклад"] }] };
   }
-  D = { today: keyOf(today), from: keyOf(mon), days, at: "",
+  D = { today: keyOf(today), from: keyOf(mon), days, at: "", f4: { [keyOf(today)]: ["Студент Приклад"], [keyOf(addDays(today, 2))]: ["Студентка Приклад", "Студент Другий"] },
     markers: { КСП: { n: "Командний спорт", c: "Фізичний" }, БІГ: { n: "Тренування з бігу", c: "Фізичний" }, ЧІ: { n: "Чекін", c: "Інші програмні елементи" },
       ЧА: { n: "Чекаут", c: "Інші програмні елементи" }, А: { n: "Англійська", c: "Інтелектуальний" }, НЛ: { n: "Національні лектори", c: "Інтелектуальний" },
       С: { n: "Самоврядування", c: "Суспільний" }, Т: { n: "Творчість", c: "Емоційний" } } };
@@ -229,6 +248,6 @@ async function load() {
 }
 load();
 </script>
-<script src="assets/site.js?v=20261200"></script>
+<script src="assets/site.js?v=20261210"></script>
 </body>
 </html>

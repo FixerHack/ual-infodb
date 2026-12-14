@@ -78,11 +78,24 @@ const SECTIONS = [
     pages: [{ href: "dni-narodzhennia", title: "Дні народження" }],
   },
 ];
-// «Розклад» — лише для тих, хто ввійшов і кого немає в аркуші «Розклад · без доступу»: решті його ніде не видно
-if (!(typeof UAL !== "undefined" && UAL.sched)) SECTIONS.splice(SECTIONS.findIndex((s) => s.title === "Розклад"), 1);
+// Розділи, яких відвідувачу «не існує»: бан на розділ (аркуш «Бани») або розділ лише для своїх, а людина не ввійшла.
+// Їх немає ні в меню, ні на головній, а сторінка розділу показує «Такої сторінки немає». Сервер їхніх даних теж не віддає.
+const MEMBERS_ONLY = ["Розклад", "Учасники", "Дні народження"];
+const UAL_HIDE = (() => {
+  const u = typeof UAL !== "undefined" ? UAL : null;
+  const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);       // локально — демо-дані, нічого не ховаємо гостям
+  const h = u && u.hidden ? u.hidden() : [];
+  return h.concat(u && u.token || local ? [] : MEMBERS_ONLY).filter((x, i, a) => a.indexOf(x) === i);
+})();
+const UAL_HIDDEN_HERE = (() => {
+  const pg = (location.pathname.split("/").pop().replace(/\.html$/, "") || "index");
+  const sec = SECTIONS.find((s) => s.pages.some((p) => p.href.split(/[?#]/)[0].replace(/\/$/, "").split("/").pop() === pg));
+  return !!(sec && !sec.home && UAL_HIDE.indexOf(sec.title) >= 0);
+})();
+for (let i = SECTIONS.length - 1; i >= 0; i--) if (UAL_HIDE.indexOf(SECTIONS[i].title) >= 0) SECTIONS.splice(i, 1);
 window.UAL_SECTIONS = SECTIONS;
-// доступ змінився (увійшов, додали чи прибрали зі списку) — перебудувати меню
-window.addEventListener("ual:sched", () => { if (document.visibilityState === "visible") location.reload(); });
+// доступ змінився (увійшов, наклали чи зняли бан) — перебудувати меню
+window.addEventListener("ual:hide", () => { if (document.visibilityState === "visible") location.reload(); });
 
 (function () {
   // Адреси без «.html»: biblioteka.html → biblioteka, index.html → ./
@@ -97,9 +110,21 @@ window.addEventListener("ual:sched", () => { if (document.visibilityState === "v
   const visible = section.pages.filter((p) => !p.hidden);
   const tiles = SECTIONS.filter((s) => !s.home);
 
+  // Розділ сховано для цього відвідувача — як неіснуюча сторінка
+  if (UAL_HIDDEN_HERE) {
+    const main = document.querySelector("main");
+    // справжній вміст лишаємо прихованим (скрипти сторінки не ламаються), показуємо «404» поруч
+    if (main) main.hidden = true, main.insertAdjacentHTML("afterend", `<main><div class="wrap"><section class="err-hero">
+      <div class="err-code" aria-hidden="true"><span>4</span><span class="err-zero"><i></i></span><span>4</span></div>
+      <span class="eyebrow">Помилка 404</span><h1>Такої сторінки <span>немає</span></h1>
+      <p class="lead">Можливо, посилання застаріло або в адресі описка.</p>
+      <div class="err-actions"><a class="btn" href="./">На головну</a></div></section></div></main>`);
+  }
+
   // Назва вкладки: «УАЛ | Розділ» або «УАЛ | Сторінка» для підсторінок
   // (прихована сторінка, як-от картка книжки, ставить назву сама)
-  if (!page.hidden) document.title = `УАЛ | ${page === visible[0] ? section.title : page.title}`;
+  if (UAL_HIDDEN_HERE) document.title = "УАЛ | Сторінку не знайдено";
+  else if (!page.hidden) document.title = `УАЛ | ${page === visible[0] ? section.title : page.title}`;
 
   const header = document.createElement("header");
   header.className = "site-header";

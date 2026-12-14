@@ -36,8 +36,10 @@ const SHEET_COUNCIL = "Самоврядування";   // склад самов
 const SHEET_DEPTS = "Департаменти";       // ролі й активний склад департаментів по каденціях — лише для тих, хто ввійшов
 const SHEET_BDAYS = "Дні народження";   // ПІБ · День · Місяць — сайт віддає лише тим, хто ввійшов
 // Тех роботи: «Весь сайт» або окремі розділи (назви — як у меню сайту, assets/site.js → SECTIONS)
-const SHEET_MAINT = "Тех роботи", MAINT_ALL = "Весь сайт";
+// (окремий аркуш «Тех роботи» був раніше — тепер це рядки «🛠 Тех роботи: …» в «Налаштуваннях»)
+const SHEET_MAINT = "Тех роботи", MAINT_ALL = "Весь сайт", MAINT_PREFIX = "🛠 Тех роботи: ";
 const MAINT_SECTIONS = [MAINT_ALL, "Головна", "Розклад", "F4", "Таймлайн", "Бібліотека", "Навчання", "«ГЕНОМ» Лідера", "Самоврядування", "Партнерства", "Учасники", "Дні народження"];
+const BAN_WHAT = [MAINT_ALL].concat(MAINT_SECTIONS.filter((x) => x !== MAINT_ALL && x !== "Головна"));
 const SHEET_NOTICES = "Повідомлення";
 const NOTICE_HEADERS = ["ID", "Текст", "Кому", "Показувати з", "Показувати до", "Увімкнено", "Тип", "Прочитали", "Важливість"];
 const N_ID = 1, N_TEXT = 2, N_TO = 3, N_FROM = 4, N_UNTIL = 5, N_ON = 6, N_KIND = 7, N_SEEN = 8, N_LEVEL = 9;
@@ -85,6 +87,15 @@ const F4_REASONS = [
 const SET_GATE = "Вхід лише для студентів";
 const SET_LIMIT = "Пристроїв на людину (за замовчуванням)";
 const SET_F4TEST = "F4 — режим тестування";
+const SET_STZ_CITY = "Стежина: місто", SET_STZ_TOKEN = "Стежина: новий токен", SET_STZ_STATE = "Стежина: стан";
+const SET_LINK_SITE = "Посилання: таблиця «УАЛ · Сайт»", SET_LINK_F4 = "Посилання: таблиця «УАЛ · F4»";
+// Бани (аркуш «Бани»): кому — ім'я з «Людей» або код пристрою; що — весь сайт або розділ. Розділ для людини «зникає»:
+// його немає ні в меню, ні на головній, а за прямим посиланням — «Такої сторінки немає»; сервер даних розділу не віддає.
+const SHEET_BANS = "Бани", BAN_ALL = "Весь сайт";
+const BAN_HEADERS = ["Кого (ім'я або код пристрою)", "Що", "Від", "До (необов'язково)", "Причина"];
+const B_WHO = 1, B_WHAT = 2, B_FROM = 3, B_UNTIL = 4, B_WHY = 5;
+// Розділи лише для тих, хто ввійшов: гостям їх теж не видно
+const MEMBER_SECTIONS = ["Розклад", "Учасники", "Дні народження"];
 const TAKEN = "Взято";
 const RETURNED = "Повернено";
 const PHONE = "Телефон";
@@ -139,7 +150,7 @@ const siteSheet_ = (name) => site_().getSheetByName(name);
 // Кеш читань (CacheService): сайт питає сервер на кожній сторінці, а читати таблиці щоразу — повільно.
 // Будь-яка зміна таблиць скриптом або вручну (тригери onSiteEdit/onSiteChange/onLibEdit) кеш скидає;
 // про всяк випадок записи живуть щонайбільше CACHE_TTL секунд.
-const CACHE_TTL = 300, SITE_KEYS = ["settings", "blocks", "people", "devices", "notices", "maint", "bdays", "council", "depts", "sched", "schedDeny"], LIB_KEYS = ["loans"];
+const CACHE_TTL = 300, SITE_KEYS = ["settings", "bans", "people", "devices", "notices", "maint", "bdays", "council", "depts", "sched"], LIB_KEYS = ["loans"];
 const cache_ = () => CacheService.getScriptCache();
 function cached_(key, fn) {
   try { const hit = cache_().get(key); if (hit) return JSON.parse(hit); } catch (e) {}
@@ -183,17 +194,6 @@ function setup() {
     ev.setColumnWidth(3, 260);
     ev.setColumnWidth(7, 380);
   }
-
-  // Блокування пристроїв (за кодом пристрою з «Пристроїв» або «Логів»)
-  let bl = site.getSheetByName(SHEET_BLOCK);
-  if (!bl) {
-    bl = site.insertSheet(SHEET_BLOCK);
-    bold_(bl, ["Пристрій", "Причина", "Коли", "Що блокувати"]);
-    bl.setFrozenRows(1);
-  }
-  if (!String(bl.getRange(1, 4).getValue()).trim()) bl.getRange(1, 4).setValue("Що блокувати").setFontWeight("bold");
-  if (!bl.getRange(2, 4).getDataValidation()) bl.getRange("D2:D").setDataValidation(listRule_([BLOCK_SITE, BLOCK_BOOKS]));
-  bl.getRange("C2:C").setNumberFormat("dd.MM.yyyy HH:mm");
 
   // Запити доступу (вхід без посилання)
   let ac = site.getSheetByName(SHEET_ACCESS);
@@ -282,9 +282,14 @@ function setup() {
   councilNames_(setupCouncil_(site));
   setupDepts_(site);
   setupNotices_(site);
-  setupMaint_(site);
+  setupSettingsMore_(site);
   setupF4_();
   ensurePeople_();
+  setupBans_(site);
+  // «Студенти (архів)» — старий аркуш першої версії; усе давно в «Людях»
+  const arch = site.getSheetByName(SHEET_ARCHIVE);
+  if (arch && site.getSheetByName(SHEET_PEOPLE) && lastPersonRow_(site.getSheetByName(SHEET_PEOPLE)) >= 2) site.deleteSheet(arch);
+  try { orderSheets_(site); } catch (e) { Logger.log("Порядок аркушів: " + e); }
   try { setupWarnings_(); } catch (e) { Logger.log("Попередження: " + e); }
   journalNames_();
   writeStatus_(loans_());
@@ -636,8 +641,9 @@ function whoBySession_(token, dev, type, ua) {
   }
   // Блокування пристрою діє на сервері: за кодом пристрою, з якого ця сесія входила (його не підміниш,
   // очистивши браузер), і за тим, що надіслав браузер зараз. «Увесь сайт» — жодних даних; «Лише книжки» — без бібліотеки.
-  const block = blockOf_(d.dev) || blockOf_(cleanDev_(dev));
-  return { name: rec.name, role: rec.role, ok: rec.ok && block !== BLOCK_SITE, rec, device: d, block };
+  const banned = bansFor_(rec.name, [d.dev, cleanDev_(dev)]);
+  const block = banned.indexOf(BAN_ALL) >= 0 ? BLOCK_SITE : banned.indexOf("Бібліотека") >= 0 ? BLOCK_BOOKS : "";
+  return { name: rec.name, role: rec.role, ok: rec.ok && block !== BLOCK_SITE, rec, device: d, block, hide: banned.filter((x) => x !== BAN_ALL) };
 }
 
 // Коди посилань, ролі, галочки, посилання й кількість пристроїв — для всіх людей
@@ -680,22 +686,123 @@ function countDevices_() {
   pp.getRange(2, P_ACCOUNT, names.length, 1).setValues(names.map(([nm]) => [!String(nm).trim() ? "" : cnt[String(nm).trim()] ? ACC_ACTIVE : ACC_INACTIVE]));
 }
 
-// Що заблоковано для пристрою: "" — нічого, BLOCK_SITE — увесь сайт, BLOCK_BOOKS — лише книжки
-function blockOf_(dev) {
-  if (!dev) return "";
-  const map = cached_("blocks", () => {
-    const bl = siteSheet_(SHEET_BLOCK), out = {};
-    if (!bl || bl.getLastRow() < 2) return out;
-    bl.getRange(2, 1, bl.getLastRow() - 1, 4).getValues().forEach((r) => {
+// ---------------------------------------------------------------------------
+// Бани: аркуш «Бани» (замість «Блокування» і «Розклад · без доступу»)
+// ---------------------------------------------------------------------------
+function setupBans_(site) {
+  let sh = site.getSheetByName(SHEET_BANS);
+  if (!sh) {
+    sh = site.insertSheet(SHEET_BANS);
+    bold_(sh, BAN_HEADERS);
+    sh.setFrozenRows(1);
+    [[B_WHO, 280], [B_WHAT, 170], [B_FROM, 140], [B_UNTIL, 140], [B_WHY, 360]].forEach(([c, w]) => sh.setColumnWidth(c, w));
+    sh.getRange(1, B_WHY + 2).setValue("Кого: ім'я з «Людей» (бан людини — на всіх її пристроях) або код пристрою (з «Пристроїв» чи «Логів»).\n"
+      + "Що: «Весь сайт» — сайт закрито екраном блокування; розділ — він для цієї людини зникає: немає ні в меню, ні на головній, "
+      + "а за прямим посиланням — «Такої сторінки немає». «Бібліотека» — ще й не можна брати книжки.\n"
+      + "Від ставиться сам. До — необов'язково: після цього дня бан знімається сам. Щоб зняти раніше — видали рядок.").setWrap(true);
+    sh.setColumnWidth(B_WHY + 2, 460);
+  }
+  sh.getRange(2, B_FROM, 999, 2).setNumberFormat("dd.MM.yyyy HH:mm");
+  sh.getRange(2, B_WHAT, 999, 1).setDataValidation(listRule_(BAN_WHAT));
+  const names = people_().list.slice(0, 450);
+  if (names.length) sh.getRange(2, B_WHO, 999, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(names, true).setAllowInvalid(true).build());
+  const add = [], now = new Date();
+  // переносимо старе «Блокування» (пристрої)
+  const old = site.getSheetByName(SHEET_BLOCK);
+  if (old) {
+    if (old.getLastRow() > 1) old.getRange(2, 1, old.getLastRow() - 1, Math.max(4, old.getLastColumn())).getValues().forEach((r) => {
       const d = String(r[0]).trim();
-      if (!d) return;
-      const kind = String(r[3]).trim() === BLOCK_BOOKS ? BLOCK_BOOKS : BLOCK_SITE;
-      if (kind === BLOCK_SITE || !out[d]) out[d] = kind;
+      if (d) add.push([d, String(r[3]).trim() === BLOCK_BOOKS ? "Бібліотека" : BAN_ALL, r[2] instanceof Date ? r[2] : now, "", String(r[1] || "")]);
+    });
+  }
+  // переносимо «Розклад · без доступу»
+  const deny = site.getSheetByName(SHEET_SCHED_DENY);
+  if (deny && deny.getLastRow() > 1) deny.getRange(2, 1, deny.getLastRow() - 1, 2).getValues().forEach((r) => {
+    if (String(r[0]).trim()) add.push([String(r[0]).trim(), "Розклад", now, "", String(r[1] || "")]);
+  });
+  // галочки «Заблоковано» в «Людях» → бан «Весь сайт» (колонку ховаємо)
+  const pp = siteSheet_(SHEET_PEOPLE), last = pp ? lastPersonRow_(pp) : 1;
+  if (last >= 2) {
+    const v = pp.getRange(2, 1, last - 1, P_BLOCKED).getValues();
+    v.forEach((r, i) => {
+      if (r[P_BLOCKED - 1] !== true || !String(r[P_NAME - 1]).trim()) return;
+      add.push([String(r[P_NAME - 1]).trim(), BAN_ALL, now, "", "перенесено з «Люди» → «Заблоковано»"]);
+      pp.getRange(i + 2, P_BLOCKED).setValue(false);
+    });
+    try { pp.hideColumns(P_BLOCKED); } catch (e) {}
+  }
+  if (add.length) sh.getRange(banLast_(sh) + 1, 1, add.length, BAN_HEADERS.length).setValues(add);
+  if (old && site.getSheets().length > 1) site.deleteSheet(old);
+  if (deny && site.getSheets().length > 1) site.deleteSheet(deny);
+  dropCache_(["bans", "people"]);
+  return sh;
+}
+// Порядок вкладок: щоденне → доступ → налаштування → довідники → службові журнали
+function orderSheets_(site) {
+  let pos = 1;
+  [SHEET_PEOPLE, SHEET_SCHED, SHEET_NOTICES, SHEET_ONLINE, SHEET_ACCESS, SHEET_BANS, SHEET_SETTINGS,
+   SHEET_COUNCIL, SHEET_DEPTS, SHEET_BDAYS, SHEET_DEVICES, SHEET_EVENTS].forEach((name) => {
+    const sh = site.getSheetByName(name);
+    if (!sh) return;
+    site.setActiveSheet(sh);
+    site.moveActiveSheet(pos++);
+  });
+  const first = site.getSheetByName(SHEET_PEOPLE);
+  if (first) site.setActiveSheet(first);
+}
+function banLast_(sh) {
+  const n = sh.getLastRow();
+  if (n < 2) return 1;
+  const v = sh.getRange(2, 1, n - 1, 1).getValues();
+  let i = v.length;
+  while (i > 0 && !String(v[i - 1][0]).trim()) i--;
+  return i + 1;
+}
+// Діючі бани: [{ k: ключ, n: nameKey_, what }]. «До» без часу — до кінця того дня.
+function bans_() {
+  return cached_("bans", () => {
+    const sh = siteSheet_(SHEET_BANS), out = [], now = Date.now();
+    if (!sh || sh.getLastRow() < 2) return out;
+    sh.getRange(2, 1, sh.getLastRow() - 1, BAN_HEADERS.length).getValues().forEach((r) => {
+      const who = String(r[B_WHO - 1]).trim();
+      if (!who) return;
+      const from = r[B_FROM - 1], until = r[B_UNTIL - 1];
+      if (from instanceof Date && from.getTime() > now) return;
+      if (until instanceof Date) {
+        const end = new Date(until.getTime());
+        if (!end.getHours() && !end.getMinutes()) end.setHours(23, 59, 59);
+        if (end.getTime() < now) return;
+      }
+      let what = String(r[B_WHAT - 1]).trim();
+      if (!what || what === BLOCK_SITE) what = BAN_ALL;
+      if (what === BLOCK_BOOKS) what = "Бібліотека";
+      out.push({ k: who.toLowerCase(), n: nameKey_(who), what });
     });
     return out;
   });
-  return map[dev] || "";
 }
+// Що забанено для ключів (ім'я людини й коди пристроїв)
+function bansFor_(name, devs) {
+  const nk = name ? nameKey_(name) : "", keys = (devs || []).filter(Boolean).map((d) => String(d).toLowerCase());
+  const out = [];
+  bans_().forEach((b) => {
+    if ((nk && (b.n === nk || b.k === String(name).trim().toLowerCase())) || keys.indexOf(b.k) >= 0) { if (out.indexOf(b.what) < 0) out.push(b.what); }
+  });
+  return out;
+}
+// Що заблоковано для пристрою: "" — нічого, BLOCK_SITE — увесь сайт, BLOCK_BOOKS — бібліотека
+function blockOf_(dev) {
+  if (!dev) return "";
+  const w = bansFor_("", [dev]);
+  return w.indexOf(BAN_ALL) >= 0 ? BLOCK_SITE : w.indexOf("Бібліотека") >= 0 ? BLOCK_BOOKS : "";
+}
+// Які розділи сховати для відвідувача (гостям — ще й розділи лише для своїх)
+function hiddenFor_(who, dev) {
+  if (who && who.ok) return (who.hide || []).filter((x) => x !== BAN_ALL);
+  return MEMBER_SECTIONS.concat(bansFor_("", [dev]).filter((x) => x !== BAN_ALL && MEMBER_SECTIONS.indexOf(x) < 0));
+}
+const isHidden_ = (who, section) => !who || !who.ok || (who.hide || []).indexOf(section) >= 0;
+const HIDDEN_ = { ok: false, hidden: true, error: "Сторінку не знайдено" };
 
 // ============================================================================
 // Запити доступу (вхід без посилання)
@@ -1335,31 +1442,54 @@ function council_() {
 // Тех роботи (аркуш «Тех роботи» в таблиці сайту): галочка — розділ або весь сайт закрито
 // екраном «Технічні роботи». Адміни бачать сайт як завжди (зі смужкою-нагадуванням).
 // ============================================================================
-function setupMaint_(site) {
-  let sh = site.getSheetByName(SHEET_MAINT);
-  if (!sh) {
-    sh = site.insertSheet(SHEET_MAINT, 1);
-    bold_(sh, ["Розділ", "Тех роботи", "Текст для відвідувачів (необов'язково)"]);
-    sh.setFrozenRows(1);
-    sh.setColumnWidth(1, 200); sh.setColumnWidth(2, 110); sh.setColumnWidth(3, 520);
-    sh.getRange(1, 5).setValue("Постав галочку — розділ (або весь сайт) закриється екраном «Технічні роботи» протягом хвилини. "
-      + "Адміни бачать сайт як завжди. Сторінка входу «Хто ти воїн?» не закривається.");
-  }
-  const have = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim()) : [];
-  const add = MAINT_SECTIONS.filter((x) => have.indexOf(x) < 0);
-  if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, 2).setValues(add.map((x) => [x, false]));
-  sh.getRange(2, 2, sh.getLastRow() - 1, 1).insertCheckboxes();
-  sh.getRange(2, 3, sh.getLastRow() - 1, 1).setWrap(true);
-  return sh;
+// «Налаштування» — усе в одному аркуші: загальні параметри, «Стежина», посилання на таблиці й тех роботи.
+function settingsSheet_() { return siteSheet_(SHEET_SETTINGS); }
+function settingRow_(sh, name) {
+  if (!sh || sh.getLastRow() < 2) return 0;
+  const v = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  for (let i = 0; i < v.length; i++) if (String(v[i][0]).trim() === name) return i + 2;
+  return 0;
+}
+function setSetting_(name, value) {
+  const sh = settingsSheet_(), r = settingRow_(sh, name);
+  if (r) { sh.getRange(r, 2).setValue(value); dropCache_(["settings"]); }
+}
+function setupSettingsMore_(site) {
+  const se = site.getSheetByName(SHEET_SETTINGS);
+  const addRow = (name, value, note) => {
+    if (settingRow_(se, name)) return 0;
+    se.getRange(se.getLastRow() + 1, 1, 1, 3).setValues([[name, value, note]]);
+    return se.getLastRow();
+  };
+  addRow(SET_STZ_CITY, String(PROPS.getProperty("STEZHYNA_CITY") || "lviv_27"), "Місто в «Стежині», з якого береться розклад (lviv_27, kyiv_27…)");
+  addRow(SET_STZ_TOKEN, "", "🔑 Встав сюди новий токен «Стежини» (refresh-токен, без лапок). Протягом 15 хв (або одразу — stezhynaCheck) скрипт забере його у свої властивості й очистить клітинку. Сам токен у таблиці не зберігається.");
+  addRow(SET_STZ_STATE, "", "Пише скрипт: коли востаннє оновлено розклад зі «Стежини» і чи все гаразд");
+  addRow(SET_LINK_SITE, "", "Пише скрипт");
+  addRow(SET_LINK_F4, "", "Пише скрипт");
+  setSetting_(SET_LINK_SITE, site.getUrl());
+  if (f4_()) setSetting_(SET_LINK_F4, f4_().getUrl());
+  // Тех роботи: рядок на розділ; переносимо стан зі старого аркуша «Тех роботи»
+  const old = site.getSheetByName(SHEET_MAINT), was = {};
+  if (old && old.getLastRow() > 1) old.getRange(2, 1, old.getLastRow() - 1, 3).getValues().forEach((r) => { if (String(r[0]).trim()) was[String(r[0]).trim()] = r; });
+  MAINT_SECTIONS.forEach((sec, i) => {
+    const r = addRow(MAINT_PREFIX + sec, false, i === 0 ? "Галочка — закрити екраном «Технічні роботи» (текст для відвідувачів пиши тут, у цій колонці). Адміни бачать сайт як завжди." : "");
+    if (!r) return;
+    se.getRange(r, 2).insertCheckboxes();
+    if (was[sec]) { se.getRange(r, 2).setValue(was[sec][1] === true); if (String(was[sec][2] || "").trim()) se.getRange(r, 3).setValue(String(was[sec][2])); }
+  });
+  se.getRange(2, 3, se.getLastRow() - 1, 1).setWrap(true);
+  if (old && site.getSheets().length > 1) site.deleteSheet(old);
+  dropCache_(["settings", "maint"]);
 }
 function maint_() {
   return cached_("maint", () => {
-    const sh = siteSheet_(SHEET_MAINT), out = {};
+    const sh = settingsSheet_(), out = {};
     if (!sh || sh.getLastRow() < 2) return out;
     sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach((r) => {
       const name = String(r[0]).trim();
-      if (name && r[1] === true) out[name] = String(r[2] || "").trim().slice(0, 500);
+      if (name.indexOf(MAINT_PREFIX) === 0 && r[1] === true) out[name.slice(MAINT_PREFIX.length)] = String(r[2] || "").trim().slice(0, 500);
     });
+    if (MAINT_ALL in out && /^Галочка — закрити/.test(out[MAINT_ALL])) out[MAINT_ALL] = "";
     return out;
   });
 }
@@ -1660,12 +1790,12 @@ function onSiteEdit(e) {
   dropCache_(SITE_KEYS);
   if (!e || !e.range) return;
   const sh = e.range.getSheet(), name = sh.getName();
-  // Новий рядок у «Блокуванні»: ставимо дату й тип, якщо порожні
-  if (name === SHEET_BLOCK && e.range.getColumn() === 1) {
+  // Новий рядок у «Банах»: ставимо «Від», якщо порожньо («Що» порожнє = весь сайт)
+  if (name === SHEET_BANS && e.range.getColumn() <= B_WHAT) {
     for (let r = Math.max(e.range.getRow(), 2); r <= e.range.getLastRow(); r++) {
-      if (!String(sh.getRange(r, 1).getValue()).trim()) continue;
-      if (!sh.getRange(r, 3).getValue()) sh.getRange(r, 3).setValue(new Date());
-      if (!String(sh.getRange(r, 4).getValue()).trim()) sh.getRange(r, 4).setValue(BLOCK_SITE);
+      if (!String(sh.getRange(r, B_WHO).getValue()).trim()) continue;
+      if (!sh.getRange(r, B_FROM).getValue()) sh.getRange(r, B_FROM).setValue(new Date());
+      if (!String(sh.getRange(r, B_WHAT).getValue()).trim()) sh.getRange(r, B_WHAT).setValue(BAN_ALL);
     }
   }
   // «Люди»: нова людина, роль, доступ, «Нове посилання» — коди, посилання, галочки
@@ -1842,7 +1972,7 @@ function stzDay_(d) {
 
 // Цей і наступний тиждень зі «Стежини» (з понеділка) + позначки (КСП → «Командний спорт»)
 function stzFetch_() {
-  const city = String(PROPS.getProperty("STEZHYNA_CITY") || "lviv_27").trim();
+  const city = String(settings_()[SET_STZ_CITY] || PROPS.getProperty("STEZHYNA_CITY") || "lviv_27").trim();
   const now = new Date(), mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7), 12);
   const keys = Array.from({ length: STZ_DAYS }, (_, i) => dayKey_(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i, 12)));
   const res = stzFetchAll_([{ path: "schedule_markers?select=code,name,category&is_active=eq.true&order=order_index.asc" }]
@@ -1862,7 +1992,7 @@ function stzFetch_() {
 // День, якого «Стежина» не віддала (ще не опублікований або «Стежина» лежить), лишається як є —
 // тож розклад можна скласти руками. Минулі дні сховані фільтром; старші за 60 днів — видаляються.
 // ---------------------------------------------------------------------------
-const SHEET_SCHED = "Розклад", SHEET_SCHED_DENY = "Розклад · без доступу";
+const SHEET_SCHED = "Розклад", SHEET_SCHED_DENY = "Розклад · без доступу";   // другий — старий, переноситься в «Бани»
 const SC_DATE = 1, SC_TYPE = 2, SC_START = 3, SC_END = 4, SC_TITLE = 5, SC_MARK = 6, SC_THEME = 7, SC_LOC = 8,
       SC_WHO = 9, SC_NOTE = 10, SC_OUT = 11, SC_LOCK = 12, SC_SRC = 13, SC_COLS = 13;
 const SC_HEAD = ["Дата", "Тип", "Початок", "Кінець", "Назва / хто", "Позначка", "Тема", "Місце", "Відповідальні", "Примітка",
@@ -1891,24 +2021,11 @@ function setupSchedule_(site) {
       + "дні, яких «Стежина» не віддала, не перезаписуються.\nМинулі дні сховані фільтром (зняти — «Фільтр» у колонці «Дата»).").setWrap(true);
     sh.setColumnWidth(SC_COLS + 2, 420);
   }
-  if (!String(sh.getRange(SC_TOKEN_ROW - 1, SC_COLS + 2).getValue()).trim())
-    sh.getRange(SC_TOKEN_ROW - 1, SC_COLS + 2).setValue("🔑 Токен «Стежини»: встав у клітинку нижче й запусти stezhynaCheck (або зачекай до 15 хв). "
-      + "Скрипт забере його у властивості скрипта й очистить клітинку.").setWrap(true);
   if (!sh.getFilter()) sh.getRange(1, 1, sh.getMaxRows(), SC_COLS).createFilter();
   sh.getFilter().setColumnFilterCriteria(SC_DATE, SpreadsheetApp.newFilterCriteria().whenFormulaSatisfied(SC_FILTER_FORMULA).build());
 
-  let deny = site.getSheetByName(SHEET_SCHED_DENY);
-  if (!deny) {
-    deny = site.insertSheet(SHEET_SCHED_DENY);
-    bold_(deny, ["Ім'я", "Чому (для себе)"]);
-    deny.setFrozenRows(1);
-    deny.setColumnWidth(1, 300); deny.setColumnWidth(2, 300);
-    deny.getRange(1, 4).setValue("Кому НЕ показувати розклад. Для цих людей сторінки «Розклад» на сайті немає зовсім: ні в меню, ні на головній, "
-      + "а за прямим посиланням — «сторінки не існує». Гості (хто не ввійшов) розкладу теж не бачать.").setWrap(true);
-    deny.setColumnWidth(4, 420);
-  }
-  const names = people_().list.slice(0, 450);
-  if (names.length) deny.getRange(2, 1, 300, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(names, true).setAllowInvalid(true).build());
+  // старі службові клітинки праворуч (стан і токен тепер у «Налаштуваннях»)
+  [2, SC_TOKEN_ROW - 1, SC_TOKEN_ROW].forEach((r) => { const c = sh.getRange(r, SC_COLS + 2); if (/^[✅❌🔑⚠]/.test(String(c.getValue()))) c.setValue(""); });
   return sh;
 }
 
@@ -1975,21 +2092,24 @@ function scWrite_(sh, rows) {
 
 // Токен можна вставити просто в клітинку аркуша «Розклад» (якщо властивості скрипта не зберігаються):
 // забираємо у властивості, клітинку чистимо. Токен одноразовий — після першого ж оновлення він уже нічого не відкриває.
-function scTakeToken_(sh) {
-  const cell = sh.getRange(SC_TOKEN_ROW, SC_COLS + 2), v = String(cell.getValue() || "").trim();
-  if (!v || /^[✅⚠]/.test(v)) return false;
-  if (!/^[A-Za-z0-9._-]{6,}$/.test(v)) { cell.setValue("⚠️ Це не схоже на токен — встав лише сам токен, без лапок і пробілів"); return false; }
+function scTakeToken_() {
+  const se = settingsSheet_(), r = settingRow_(se, SET_STZ_TOKEN);
+  if (!r) return false;
+  const cell = se.getRange(r, 2), v = String(cell.getValue() || "").trim();
+  if (!v) return false;
+  if (!/^[A-Za-z0-9._-]{6,}$/.test(v)) { setSetting_(SET_STZ_STATE, "⚠️ У «" + SET_STZ_TOKEN + "» не токен — встав лише сам токен, без лапок і пробілів"); cell.setValue(""); return false; }
   PROPS.setProperty("STEZHYNA_REFRESH", v);
   try { cache_().removeAll(["stzAccess"]); } catch (e) {}
-  cell.setValue("✅ Токен прийнято " + stamp_(new Date()));
+  cell.setValue("");
+  setSetting_(SET_STZ_STATE, "✅ Токен прийнято " + stamp_(new Date()));
   return true;
 }
 
 // Синхронізація зі «Стежиною» → аркуш. Повертає {ok, kind?, days, changed}
 function scSync_() {
   const sh = siteSheet_(SHEET_SCHED) || setupSchedule_(site_());
-  scTakeToken_(sh);
-  const say = (t) => { try { sh.getRange(2, SC_COLS + 2).setValue(t); } catch (e) {} };
+  scTakeToken_();
+  const say = (t) => { try { setSetting_(SET_STZ_STATE, t); } catch (e) {} };
   let got;
   try { got = stzFetch_(); }
   catch (err) {
@@ -2036,15 +2156,6 @@ function schedule_() {
   });
 }
 
-// Хто НЕ бачить розклад (аркуш «Розклад · без доступу»)
-function schedDeny_() {
-  return cached_("schedDeny", () => {
-    const sh = siteSheet_(SHEET_SCHED_DENY);
-    if (!sh || sh.getLastRow() < 2) return [];
-    return sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim().toLowerCase()).filter(Boolean);
-  });
-}
-const canSchedule_ = (who) => !!(who && who.ok && schedDeny_().indexOf(String(who.name).trim().toLowerCase()) < 0);
 
 // Запусти вручну після того, як вписав STEZHYNA_REFRESH: створює аркуші, тягне розклад, ставить тригер на кожні 15 хв.
 function stezhynaCheck() {
@@ -2059,8 +2170,7 @@ function stezhynaCheck() {
 }
 // Тригер кожні 15 хв (і він же тримає токен «Стежини» живим)
 function stezhynaSync() {
-  const sh = siteSheet_(SHEET_SCHED);
-  if (!PROPS.getProperty("STEZHYNA_REFRESH") && !(sh && scTakeToken_(sh))) return;
+  if (!PROPS.getProperty("STEZHYNA_REFRESH") && !scTakeToken_()) return;
   scSync_();
 }
 
@@ -2078,14 +2188,16 @@ function doGet(e) {
     const dev = cleanDev_(p.device), b = blockOf_(dev);
     const res = { ok: true, block: b === BLOCK_SITE ? "site" : b ? "books" : "", gate: gateOn_(), who: "" };
     res.notices = noticesFor_("");
-    res.maint = maint_();                           // { "Розділ": "текст" } — що зараз на тех роботах                  // для гостей — лише «Усім (і гостям)»; нижче замінимо, якщо людина впізнана
+    res.maint = maint_();
+    res.hide = hiddenFor_(null, dev);                           // { "Розділ": "текст" } — що зараз на тех роботах                  // для гостей — лише «Усім (і гостям)»; нижче замінимо, якщо людина впізнана
     if (cleanToken_(p.token)) {
       const who = whoBySession_(p.token, dev, p.type, p.ua);
       if (who && who.block === BLOCK_SITE) { res.block = "site"; res.who = "blocked"; return json_(res); }   // вхід не скидаємо — після розблокування все запрацює
       Object.assign(res, whoJson_(who));
       if (who && who.newToken) res.newToken = who.newToken;
       if (who && who.ok) res.notices = noticesFor_(who.name);
-      res.sched = canSchedule_(who);                // показувати «Розклад» у меню (гостям і людям зі списку «без доступу» — ні)
+      res.hide = hiddenFor_(who, dev);             // які розділи «зникають» (бани; гостям — ще й розділи лише для своїх)
+      res.sched = res.hide.indexOf("Розклад") < 0; // для старого core.js
       if (who && who.ok && p.page) presence_(who.name, String(p.page).slice(0, 80), String(p.ua || "").slice(0, 40), false);
     }
     return json_(res);
@@ -2102,16 +2214,19 @@ function doGet(e) {
   if (p.birthdays) {                                 // дні народження — лише для своїх
     const who = whoBySession_(p.token);
     if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+    if (isHidden_(who, "Дні народження")) return json_(HIDDEN_);
     return json_({ ok: true, people: bdays_() });
   }
   if (p.council) {                                   // «Склад самоврядування» і зала Ради осередку — лише для своїх
     const who = whoBySession_(p.token);
     if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+    if (isHidden_(who, "Самоврядування")) return json_(HIDDEN_);
     return json_({ ok: true, name: who.name, rows: council_(), depts: depts_(), leads: D_LEADS, member: D_MEMBER });
   }
   if (p.members) {                                   // «Учасники УАЛ» — лише для своїх
     const who = whoBySession_(p.token);
     if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+    if (isHidden_(who, "Учасники")) return json_(HIDDEN_);
     const ppl = people_(), heads = [], mentors = [], students = [];
     ppl.list.forEach((n) => {
       if (n === TEST_ACCOUNT) return;
@@ -2123,17 +2238,24 @@ function doGet(e) {
   if (p.schedule) {                                  // «Розклад» (аркуш «Розклад», живиться зі «Стежини») — лише для своїх і не зі списку «без доступу»
     const who = whoBySession_(p.token);
     if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
-    if (!canSchedule_(who)) return json_({ ok: false, hidden: true, error: "Сторінку не знайдено" });   // для цих людей розкладу «немає»
-    return json_(Object.assign({ ok: true, name: who.name }, schedule_()));
+    if (isHidden_(who, "Розклад")) return json_(HIDDEN_);   // для цих людей розкладу «немає»
+    const sc = schedule_(), f4 = {};
+    if (!isHidden_(who, "F4")) {                       // хто на F4 (лише дозволені) — з тієї ж таблиці, що й «Розклад F4»
+      const fc = f4cal_();
+      Object.keys(fc.days).forEach((k) => { if (k >= sc.from && k <= sc.to) { const y = fc.days[k].filter((x) => x.s === "yes").map((x) => x.n); if (y.length) f4[k] = y; } });
+    }
+    return json_(Object.assign({ ok: true, name: who.name, f4 }, sc));
   }
   if (p.f4cal) {                                     // «Розклад F4»: хто коли на F4 (без причин) — лише для своїх
     const who = whoBySession_(p.token);
     if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+    if (isHidden_(who, "F4")) return json_(HIDDEN_);
     return json_(Object.assign({ ok: true, name: who.name }, f4cal_()));
   }
   if (p.f4) {
     const test = f4Test_(), who = whoBySession_(p.token);
     if (!who || !who.ok) return json_({ ok: false, auth: false, test, error: "Спершу підтверди, хто ти" });
+    if (isHidden_(who, "F4")) return json_(HIDDEN_);
     const allowed = f4Allowed_(who.role, test);
     return json_({ ok: true, test, allowed, name: who.name, role: who.role, mine: allowed ? myF4_(who.name) : [], reasons: allowed ? f4Reasons_() : [],
                    ban: f4BanInfo_(who.name), closed: allowed ? f4Closed_() : [], last: dayKey_(f4LastDay_()) });
@@ -2168,6 +2290,7 @@ function doPost(e) {
   if (d.action === "f4file") {
     const who = whoBySession_(d.token, dev, type, ua);
     if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+    if (isHidden_(who, "F4")) return json_(HIDDEN_);
     const mime = String(d.mime || "").slice(0, 120);
     if (!PROOF_MIME.test(mime)) return json_({ ok: false, error: "Такий тип файлу не підходить — фото, відео, аудіо, PDF чи документ" });
     let bytes;
@@ -2196,6 +2319,7 @@ function doPost(e) {
   if (d.action === "f4fileDel") {
     const who = whoBySession_(d.token, dev, type, ua);
     if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+    if (isHidden_(who, "F4")) return json_(HIDDEN_);
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(15000)) return json_({ ok: false, error: "Сервер зайнятий — спробуй ще раз за хвилинку" });
     let gone = null, r;
@@ -2292,6 +2416,7 @@ function doPost(e) {
 
     // Усе нижче — лише для впізнаних людей (перевірено вище, до блокування)
     const who = pre;
+    if (who && who.ok && /^f4/.test(String(d.action)) && isHidden_(who, "F4")) return json_(HIDDEN_);
 
     // F4: заявка на вільний день (робочий режим — усі; тестовий — ментори й адміни)
     if (d.action === "f4") {
