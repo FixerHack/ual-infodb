@@ -5,7 +5,7 @@ const SECTIONS = [
   { title: "Головна", home: true, pages: [{ href: "./", title: "Головна" }, { href: "vhid", title: "Хто ти воїн?", hidden: true }] },
   {
     title: "Розклад", icon: "🗓️", accent: "#3d8bfd",
-    desc: "Розклад дня й тижня зі «Стежини»: що, коли й хто черговий",
+    desc: "Розклад дня й тижня: що, коли й хто черговий",
     pages: [{ href: "rozklad", title: "Розклад" }],
   },
   {

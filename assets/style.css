@@ -1482,3 +1482,8 @@ div.f4-cancel-note { margin-top: 8px; }
 .rz-wd .rz-wf4 { margin: 6px 0 0; font-size: .78rem; color: #8b86d9; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rz-wb { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .rz-wd .rz-whol { color: #3fa36b; font-weight: 600; }
+
+/* Посилання в тексті розкладу */
+.rz-url { color: inherit; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; word-break: break-word; hyphens: none; }
+.rz-url:hover { opacity: .8; }
+.rz-tag .rz-url { color: inherit; }

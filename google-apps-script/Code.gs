@@ -61,8 +61,8 @@ const ONLINE_GAP_MS = 5 * 60 * 1000;   // перерва довша за 5 хв 
 const ONLINE_STEP_MS = 150 * 1000;     // до «Сьогодні» за один пульс зараховуємо не більше 2,5 хв
 const CAL_WEEKS_BACK = 0, CAL_WEEKS = 5; // поточний тиждень + 4 наступні (минулі не показуємо)
 // Колонки «F4 → Запити»
-const F4_HEADERS = ["ID", "Подано", "Студент", "Дата", "Причина", "Рішення", "Коментар", "Інших схвалених F4", "Звіт за день", "Звіт подано", "Бан 3 дні", "Підтвердження"];
-const F_ID = 1, F_AT = 2, F_NAME = 3, F_DATE = 4, F_REASON = 5, F_STATUS = 6, F_COMMENT = 7, F_COUNT = 8, F_REPORT = 9, F_REPORT_AT = 10, F_BAN = 11, F_PROOF = 12;
+const F4_HEADERS = ["ID", "Подано", "Студент", "Дата", "Причина", "Рішення", "Коментар", "Інших схвалених F4", "Звіт за день", "Звіт подано", "Бан 3 дні", "Підтвердження", "Звіт: дедлайн / бан"];
+const F_ID = 1, F_AT = 2, F_NAME = 3, F_DATE = 4, F_REASON = 5, F_STATUS = 6, F_COMMENT = 7, F_COUNT = 8, F_REPORT = 9, F_REPORT_AT = 10, F_BAN = 11, F_PROOF = 12, F_STATE = 13;
 // Підтвердження до звіту: фото / відео / файли — на Диск власника (папка «УАЛ · F4 підтвердження»)
 const PROOF_MAX_BYTES = 10 * 1024 * 1024, PROOF_MAX_FILES = 5, PROOF_FOLDER = "УАЛ · F4 підтвердження";
 const PROOF_KEEP_DAYS = 14, PROOF_GONE = "🗑 файли видалено автоматично (" + PROOF_KEEP_DAYS + " днів)";
@@ -447,6 +447,8 @@ function setupF4_() {
     statusColors_(q, "F2:F");
     q.setColumnWidth(F_BAN, 90);
     q.setColumnWidth(F_PROOF, 260);
+    q.setColumnWidth(F_STATE, 300);
+    q.getRange(2, F_STATE, 1000, 1).setWrap(true).setVerticalAlignment("top");
     q.getRange(2, F_PROOF, 1000, 1).setWrap(true).setVerticalAlignment("top");
     // фільтри на всі колонки (сортування, статус, ім'я, дата…); за замовчуванням — без минулих днів
     if (!q.getFilter()) q.getRange(1, 1, q.getMaxRows(), F_REPORT_AT).createFilter();
@@ -1184,6 +1186,20 @@ function reportState_(r) {
   return r.report ? "closed" : "missed";
 }
 
+// «Звіт: дедлайн / бан» у «Запитах» — щоб ментори бачили, хто пропустив звіт і до коли в нього бан
+function reportNote_(r, test) {
+  if (r.status !== F4_YES) return ["", null];
+  const st = reportState_(r), dl = stamp_(parseDay_(nextDayKey_(r.date)), "dd.MM");
+  if (st === "soon" || st === "open") return ["⏳ звіт до " + dl + " 23:59", null];
+  if (st === "closed") return String(r.report).indexOf(F4_REPORT_FORGIVEN) === 0 ? ["🤝 звіту немає — бан знято ментором", "#eeeeee"] : ["✅ звіт є", null];
+  if (!test && isTestF4_(r)) return ["⛔ звіту немає (тестова заявка — без бану)", null];
+  if (dayKey_(r.date) < F4_REPORT_BAN_FROM) return ["⛔ звіту немає (до правила про бан)", null];
+  const until = new Date(r.date.getFullYear(), r.date.getMonth() + 1, r.date.getDate(), 0, 0, 0);
+  return until.getTime() > Date.now()
+    ? ["⛔ дедлайн " + dl + " пропущено → бан F4 до " + stamp_(until, "dd.MM.yyyy"), "#fce8e6"]
+    : ["⛔ дедлайн " + dl + " пропущено (бан до " + stamp_(until, "dd.MM.yyyy") + " минув)", null];
+}
+
 // Лічильник у «Запитах» і «Календар» приватної таблиці (розклад для студентів — на сайті, f4cal_)
 function rebuildF4_() {
   f4Changed_();
@@ -1208,6 +1224,10 @@ function rebuildF4_() {
     rows.forEach((r) => { byRow[r.row] = others(r); });
     const n = q.getLastRow() - 1;
     q.getRange(2, F_COUNT, n, 1).setValues(Array.from({ length: n }, (_, i) => [byRow[i + 2] === undefined ? "" : byRow[i + 2]]));
+    const test = f4Test_(), notes = {};
+    rows.forEach((r) => { notes[r.row] = reportNote_(r, test); });
+    const nv = Array.from({ length: n }, (_, i) => notes[i + 2] || ["", null]);
+    q.getRange(2, F_STATE, n, 1).setValues(nv.map((x) => [x[0]])).setBackgrounds(nv.map((x) => [x[1]]));
   }
   if (q) refreshFilter_(q);
   if (q) {                                          // кнопка «Бан 3 дні» — галочки лише в рядках із заявками
@@ -1908,6 +1928,7 @@ function onF4Edit(e) {
         if (sh.getRange(r, 3).getValue() === true) f4Unban_(String(sh.getRange(r, 1).getValue()).trim(), "у таблиці F4");
       }
     }
+    rebuildF4_();                                   // «Звіт: дедлайн / бан» у «Запитах» — «бан знято»
     return writeBans_();
   }
   if (sh.getName() !== SHEET_F4) return;
@@ -2307,13 +2328,16 @@ function onEdgeTick() {
   const dirty = (() => { try { return cache_().get("edgeDirty"); } catch (e) { return "1"; } })();
   const age = Date.now() - Number(PROPS.getProperty("edgeLook") || 0);
   if (!dirty && age < EDGE_EVERY_MIN * 60000) return;
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) return;
+  // Без LockService: спільне блокування скрипта потрібне входу, F4 і книжкам — знімок не має їх затримувати.
+  // Від двох знімків одночасно береже позначка в кеші.
+  const c = cache_();
+  if (c.get("edgeBusy")) return;
+  c.put("edgeBusy", "1", 240);
   try {
-    try { cache_().removeAll(["edgeDirty"]); } catch (e) {}
+    try { c.removeAll(["edgeDirty"]); } catch (e) {}
     PROPS.setProperty("edgeLook", String(Date.now()));
     edgePush_(false);
-  } finally { lock.releaseLock(); }
+  } finally { try { c.removeAll(["edgeBusy"]); } catch (e) {} }
 }
 
 function json_(o) {
@@ -2509,7 +2533,7 @@ function doPost(e) {
   }
 
   const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  if (!lock.tryLock(25000)) return json_({ ok: false, error: "Сервер зайнятий — спробуй ще раз за хвилинку" });
   try {
     // Вхід за особистим посиланням: додаємо пристрій (у межах ліміту) і видаємо код сесії
     if (d.action === "claim") {

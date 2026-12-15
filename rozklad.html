@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261210">
+  <link rel="stylesheet" href="assets/style.css?v=20261215">
 </head>
 <body>
 <main>
@@ -19,7 +19,7 @@
     <section class="hero">
       <span class="eyebrow">Розклад</span>
       <h1>Розклад <span>дня</span></h1>
-      <p class="lead">Що, коли й де, хто сьогодні черговий. Розклад береться зі «Стежини» й оновлюється сам.</p>
+      <p class="lead">Що, коли й де, хто сьогодні черговий. Оновлюється сам.</p>
     </section>
     <div id="out"><div class="card"><div class="skeleton"></div></div></div>
   </div>
@@ -32,7 +32,7 @@ const LOCAL = /^(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)$/.
 const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
 const WD_LONG = ["понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота", "неділя"];
 const MON = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
-// кольори напрямів «Стежини» (категорія позначки)
+// кольори напрямів (категорія позначки)
 const CAT = { "Фізичний": "#3fa36b", "Емоційний": "#f08da0", "Інтелектуальний": "#8b86d9", "Суспільний": "#e8a33d", "Велике каміння": "#e07a5f", "Інші програмні елементи": "#8f93ad" };
 
 let D = null, SEL = "", MODE = "day", WEEK = 0;
@@ -54,6 +54,19 @@ const HOLS = (typeof MODULES !== "undefined" ? MODULES : []).flatMap((m) => m.mo
 const holOf = (k) => HOLS.find((h) => h.from <= k && k <= h.to) || null;
 const ddmm = (k) => k.slice(8) + "." + k.slice(5, 7);
 const f4Of = (k) => (D.f4 && D.f4[k]) || [];
+// Посилання в тексті розкладу (https://…, www.…) — клікабельні; решта тексту екранується як завжди
+const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"'«»]+/gi;
+function lnk(s) {
+  s = String(s ?? "");
+  let out = "", last = 0;
+  for (const m of s.matchAll(URL_RE)) {
+    const tail = (m[0].match(/[.,;:!?)\]]+$/) || [""])[0], u = m[0].slice(0, m[0].length - tail.length);
+    const href = /^www\./i.test(u) ? "https://" + u : u, show = u.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");
+    out += esc(s.slice(last, m.index)) + `<a class="rz-url" href="${esc(href)}" target="_blank" rel="noopener">${esc(show.length > 42 ? show.slice(0, 40) + "…" : show)}</a>`;
+    last = m.index + u.length;
+  }
+  return out + esc(s.slice(last));
+}
 const mapUrl = (loc) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(loc + ", Львів");
 
 // що йде зараз і що далі (лише для сьогодні)
@@ -73,18 +86,18 @@ function item(it, i, st) {
   const left = now && it.e ? mins(it.e) - nowMin() : 0;
   const tags = [
     m ? `<span class="rz-tag" style="--acc:${colorOf(it)}" title="${esc(m.c)}">${esc(it.m)} · ${esc(m.n)}</span>` : "",
-    it.th ? `<span class="rz-tag th">${esc(it.th)}</span>` : "",
+    it.th ? `<span class="rz-tag th">${lnk(it.th)}</span>` : "",
     it.out ? `<span class="rz-tag out">поза осередком</span>` : "",
   ].join("");
   const meta = [
-    it.loc ? `<span>📍 <a href="${mapUrl(it.loc)}" target="_blank" rel="noopener">${esc(it.loc)}</a></span>` : "",
-    it.n ? `<span>📝 ${esc(it.n)}</span>` : "",
-    it.who ? `<span>👤 ${esc(it.who)}</span>` : "",
+    it.loc ? `<span>📍 ${/(?:https?:\/\/|www\.)/i.test(it.loc) ? lnk(it.loc) : `<a href="${mapUrl(it.loc)}" target="_blank" rel="noopener">${esc(it.loc)}</a>`}</span>` : "",
+    it.n ? `<span>📝 ${lnk(it.n)}</span>` : "",
+    it.who ? `<span>👤 ${lnk(it.who)}</span>` : "",
   ].join("");
   return `<li class="rz-it${now ? " now" : ""}${past ? " past" : ""}${isMeal(it) ? " meal" : ""}" style="--acc:${colorOf(it)}">
     <div class="rz-tm"><b>${esc(it.s)}</b>${it.e ? `<small>${esc(it.e)}</small>` : ""}</div>
     <div class="rz-bd">
-      <div class="rz-tt">${esc(it.t)}${now ? `<em>зараз${left > 0 ? ` · ще ${left} хв` : ""}</em>` : ""}</div>
+      <div class="rz-tt">${lnk(it.t)}${now ? `<em>зараз${left > 0 ? ` · ще ${left} хв` : ""}</em>` : ""}</div>
       ${tags ? `<div class="rz-tags">${tags}</div>` : ""}
       ${meta ? `<div class="rz-meta">${meta}</div>` : ""}
     </div>
@@ -119,18 +132,18 @@ function dayView() {
   const day = D.days[SEL], isToday = SEL === D.today, h = holOf(SEL);
   if (!day) return `<div class="rz-day"><div class="rz-dh"><h2>${WD_LONG[wdOf(SEL)][0].toUpperCase() + WD_LONG[wdOf(SEL)].slice(1)}, ${nice(SEL)}</h2></div>
     ${holCard(SEL)}${f4Card(SEL)}
-    ${h && SEL !== h.from && SEL !== h.to ? "" : `<div class="card rz-empty"><p>Розклад на цей день ще не опублікували в «Стежині». Зазвичай його викладають напередодні тижня.</p></div>`}</div>`;
+    ${h && SEL !== h.from && SEL !== h.to ? "" : `<div class="card rz-empty"><p>Розклад на цей день ще не опублікували. Зазвичай його викладають напередодні тижня.</p></div>`}</div>`;
   const st = isToday ? nowNext(day.items) : null;
   let banner = "";
   if (st) {
     const cur = day.items[st.cur], nx = day.items[st.next];
     if (cur || nx) banner = `<div class="rz-now">
-      ${cur ? `<div><span>Зараз</span><b>${esc(cur.t)}</b>${cur.e ? `<small>до ${esc(cur.e)}</small>` : ""}</div>` : ""}
-      ${nx ? `<div><span>Далі</span><b>${esc(nx.t)}</b><small>о ${esc(nx.s)}</small></div>` : ""}</div>`;
+      ${cur ? `<div><span>Зараз</span><b>${lnk(cur.t)}</b>${cur.e ? `<small>до ${esc(cur.e)}</small>` : ""}</div>` : ""}
+      ${nx ? `<div><span>Далі</span><b>${lnk(nx.t)}</b><small>о ${esc(nx.s)}</small></div>` : ""}</div>`;
     else if (day.items.length) banner = `<div class="rz-now done"><div><span>На сьогодні все</span><b>Добраніч 🌙</b></div></div>`;
   }
   return `<div class="rz-day">
-    <div class="rz-dh"><h2>${WD_LONG[wdOf(SEL)][0].toUpperCase() + WD_LONG[wdOf(SEL)].slice(1)}, ${nice(SEL)}</h2>${day.title ? `<p>${esc(day.title)}</p>` : ""}</div>
+    <div class="rz-dh"><h2>${WD_LONG[wdOf(SEL)][0].toUpperCase() + WD_LONG[wdOf(SEL)].slice(1)}, ${nice(SEL)}</h2>${day.title ? `<p>${lnk(day.title)}</p>` : ""}</div>
     ${holCard(SEL)}${banner}${dutyCard(day)}${f4Card(SEL)}
     <ol class="rz-list">${day.items.map((it, i) => item(it, i, st)).join("")}</ol>
   </div>`;
@@ -145,7 +158,7 @@ function weekView() {
       <button type="button" class="rz-wdh" data-open="${k}"><span>${WD[wdOf(k)]}</span><b>${dateOf(k).getDate()}</b><small>${MON[dateOf(k).getMonth()]}</small>${k === D.today ? "<i>сьогодні</i>" : ""}</button>
       <div class="rz-wb">${h && day ? `<p class="rz-whol">🏖 ${esc(h.t)}</p>` : ""}${day ? `<ul>${day.items.filter((it) => !isMeal(it)).map((it) => {
         const i = day.items.indexOf(it);
-        return `<li class="${st && st.cur === i ? "now" : ""}" style="--acc:${colorOf(it)}"><time>${esc(it.s)}</time><span>${esc(it.t)}</span></li>`; }).join("")}</ul>`
+        return `<li class="${st && st.cur === i ? "now" : ""}" style="--acc:${colorOf(it)}"><time>${esc(it.s)}</time><span>${lnk(it.t)}</span></li>`; }).join("")}</ul>`
         : `<p>${h ? "🏖 " + esc(h.t) : "ще не опубліковано"}</p>`}
       ${f.length ? `<p class="rz-wf4" title="${esc(f.join(", "))}">F4: ${f.length === 1 ? esc(f[0]) : f.length + " люд."}</p>` : ""}</div>
     </section>`;
@@ -175,7 +188,7 @@ function render() {
     </div>
     ${MODE === "day" ? strip() + dayView() : weekView()}
     ${legend()}
-    <p class="rz-src">Джерело: <a href="https://stezhyna.ual.ua/schedule" target="_blank" rel="noopener">«Стежина»</a>${D.at ? ` · востаннє звірено ${esc(D.at)}` : ""}</p>`;
+    ${D.at ? `<p class="rz-src">Оновлено ${esc(D.at)}</p>` : ""}`;
 }
 
 out.addEventListener("click", (e) => {
@@ -227,7 +240,7 @@ function demo() {
       С: { n: "Самоврядування", c: "Суспільний" }, Т: { n: "Творчість", c: "Емоційний" } } };
   SEL = D.today;
   render();
-  out.insertAdjacentHTML("beforebegin", `<div class="warn-box" style="margin-bottom:16px">🧪 Локальний перегляд: вигаданий розклад. На сайті тут буде справжній зі «Стежини», і лише для тих, хто ввійшов.</div>`);
+  out.insertAdjacentHTML("beforebegin", `<div class="warn-box" style="margin-bottom:16px">🧪 Локальний перегляд: вигаданий розклад. На сайті тут буде справжній розклад, і лише для тих, хто ввійшов.</div>`);
 }
 
 // Дані — одразу з браузера (UAL.data), свіжі з сервера підтягуються самі й перемальовують сторінку
@@ -240,8 +253,7 @@ function load() {
     if (r.auth === false) { UAL.clearIdentity(); return notFound(); }
     if (r.hidden) return notFound();
     if (!r.ok || !r.days) {
-      out.innerHTML = `<div class="card"><h3>🛠 Розклад тимчасово недоступний</h3><p>${esc(r.error || "Зайди трохи пізніше.")}</p>
-        <p><a class="sk-link" href="https://stezhyna.ual.ua/schedule" target="_blank" rel="noopener">Відкрити розклад у «Стежині» →</a></p></div>`;
+      out.innerHTML = `<div class="card"><h3>🛠 Розклад тимчасово недоступний</h3><p>Зайди трохи пізніше.</p></div>`;
       return;
     }
     D = r; if (FIRST || !SEL || !D.days[SEL]) SEL = D.today;
@@ -251,6 +263,6 @@ function load() {
 }
 load();
 </script>
-<script src="assets/site.js?v=20261210"></script>
+<script src="assets/site.js?v=20261215"></script>
 </body>
 </html>
