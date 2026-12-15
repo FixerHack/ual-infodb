@@ -2,6 +2,7 @@
 <html lang="uk">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://ual-edge.ual-lviv.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex">
@@ -24,7 +25,7 @@
     <section class="id-box card" id="box" aria-live="polite"></section>
   </div>
 </main>
-<script src="assets/core.js?v=20261215b"></script>
+<script src="assets/core.js?v=20261216"></script>
 <script>
 const box = document.getElementById("box");
 const params = new URLSearchParams(location.search);
@@ -68,7 +69,7 @@ function known() {
   box.innerHTML = `<div class="id-ok">✅</div><h2>Ти — ${esc(UAL.me || "студент")}</h2>
     <p>Цей пристрій уже підтверджено.</p>
     <div class="id-actions"><a class="btn" href="${esc(next)}">На сайт →</a><button class="btn ghost" type="button" id="logout">Це не я</button></div>`;
-  document.getElementById("logout").addEventListener("click", () => { UAL.clearIdentity(); form(); });
+  document.getElementById("logout").addEventListener("click", () => { (UAL.logout || UAL.clearIdentity)(); form(); });
 }
 
 // 3. Запит на підтвердження — чекаємо рішення адміністратора

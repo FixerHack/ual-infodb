@@ -1,3 +1,7 @@
 .claude/
 .DS_Store
 private/
+edge/.wrangler/
+node_modules/
+*.zip
+!UAL_brand_web.zip

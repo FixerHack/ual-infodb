@@ -51,14 +51,16 @@ async function snapshot(env) {
 
 // Сесія, якої ще немає в знімку (людина щойно ввійшла): один раз питаємо Apps Script ?check (~2 с)
 // і запам'ятовуємо на LEARN_S секунд — у пам'яті й у кеші Cloudflare. Далі відповідаємо зі знімка.
-const LEARN_S = 600, learned = new Map();
+// Якщо прийшов знімок, зроблений помітно пізніше (LEARN_GRACE_MS), а сесії в ньому немає — її закрили
+// («Вийти з пристрою», вихід на сайті): забуваємо й питаємо Apps Script.
+const LEARN_S = 600, LEARN_GRACE_MS = 30 * 1000, learned = new Map();
 const learnKey = (h) => new Request("https://edge.internal/s/" + h);
 async function learnSession(h, token, dev, env) {
   const m = learned.get(h);
   if (m && m.until > Date.now()) return m.s;
   try {
     const hit = await caches.default.match(learnKey(h));
-    if (hit) { const s = await hit.json(); learned.set(h, { s, until: Date.now() + 60000 }); return s; }
+    if (hit) { const s = await hit.json(); learned.set(h, { s, until: Date.now() + 60000 }); return s; }   // s.at — коли вивчили
   } catch (e) {}
   let r;
   try {
@@ -66,7 +68,7 @@ async function learnSession(h, token, dev, env) {
     r = await (await fetch(env.APPS_URL + "?" + q.toString(), { redirect: "follow" })).json();
   } catch (e) { return null; }
   if (!r || r.who !== "ok" || !r.name) return null;
-  const s = { n: r.name, d: dev };
+  const s = { n: r.name, d: dev, at: Date.now() };
   learned.set(h, { s, until: Date.now() + LEARN_S * 1000 });
   try { await caches.default.put(learnKey(h), new Response(JSON.stringify(s), { headers: { "Cache-Control": "max-age=" + LEARN_S } })); } catch (e) {}
   return s;
@@ -102,22 +104,26 @@ async function all(url, req, env, ctx) {
   if (token) {
     const h = await sha(token);
     let sess = s.sessions[h];
-    if (!sess) { sess = await learnSession(h, token, dev, env); how = "learned"; }
+    if (!sess) {
+      sess = await learnSession(h, token, dev, env); how = "learned";
+      if (sess && s.v > (sess.at || 0) + LEARN_GRACE_MS) {                  // свіжіший знімок без цієї сесії — її закрили
+        learned.delete(h);
+        try { await caches.default.delete(learnKey(h)); } catch (e) {}
+        sess = null;
+      }
+    }
     if (!sess || !s.people[sess.n]) return proxy(url, req, env, "session");   // невідома / закрита сесія — хай вирішує Apps Script
     person = s.people[sess.n];
-    if (!person) { res.who = "none"; person = null; }
-    else {
-      const banned = [...new Set(person.nb.concat(bansOf(sess.d), bansOf(dev)))];
-      if (banned.includes(s.all)) return json(Object.assign(res, { block: "site", who: "blocked" }), req, env, { "X-Edge": how });
-      name = sess.n;
-      Object.assign(res, { who: "ok", name, role: person.r, notices: person.notices, block: banned.includes(s.books) ? "books" : res.block });
-      res.hide = banned.filter((x) => x !== s.all);
-      res.sched = !res.hide.includes("Розклад");
-      // «Онлайн» і «Востаннє на сайті» веде Apps Script — повідомляємо його у фоні, людина не чекає
-      if (p.get("page")) {
-        const q = new URLSearchParams(p); q.delete("all"); q.set("check", "1");
-        ctx.waitUntil(fetch(env.APPS_URL + "?" + q.toString(), { redirect: "follow" }).catch(() => {}));
-      }
+    const banned = [...new Set(person.nb.concat(bansOf(sess.d), bansOf(dev)))];
+    if (banned.includes(s.all)) return json(Object.assign(res, { block: "site", who: "blocked" }), req, env, { "X-Edge": how });
+    name = sess.n;
+    Object.assign(res, { who: "ok", name, role: person.r, notices: person.notices, block: banned.includes(s.books) ? "books" : res.block });
+    res.hide = banned.filter((x) => x !== s.all);
+    res.sched = !res.hide.includes("Розклад");
+    // «Онлайн» і «Востаннє на сайті» веде Apps Script — повідомляємо його у фоні, людина не чекає
+    if (p.get("page")) {
+      const q = new URLSearchParams(p); q.delete("all"); q.set("check", "1");
+      ctx.waitUntil(fetch(env.APPS_URL + "?" + q.toString(), { redirect: "follow" }).catch(() => {}));
     }
   }
   res.data = {};
@@ -151,11 +157,9 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors(req, env) });
     if (url.pathname === "/snapshot" && req.method === "POST") return putSnapshot(req, env);
     if (url.pathname === "/all" && req.method === "GET") return all(url, req, env, ctx);
-    if (url.pathname === "/health") {
+    if (url.pathname === "/health") {                    // лише чи є знімок і його вік — без лічильників сесій і людей
       const s = await snapshot(env);
-      const sid = url.searchParams.get("sid");
-      return json({ ok: !!s, age: s ? Math.round((Date.now() - s.v) / 1000) : null, sessions: s ? Object.keys(s.sessions).length : 0,
-                    people: s ? Object.keys(s.people).length : 0, has: sid && s ? !!s.sessions[sid] : undefined }, req, env);
+      return json({ ok: !!s, age: s ? Math.round((Date.now() - s.v) / 1000) : null }, req, env);
     }
     return new Response("not found", { status: 404 });
   },

@@ -112,6 +112,8 @@ const BLOCK_BOOKS = "Лише книжки";
 const ROLE_STUDENT = "Студент", ROLE_MENTOR = "Ментор", ROLE_ADMIN = "Адмін", ROLE_HEAD = "Керівник осередку";
 // ментор або керівник осередку: входять лише за посиланням, F4 відкрите й у тестовому режимі
 const isStaff_ = (role) => role === ROLE_MENTOR || role === ROLE_HEAD;
+// Хто входить лише за особистим посиланням (запит доступу на їхнє ім'я не приймаємо): ментори, керівник і адміни
+const linkOnly_ = (role) => isStaff_(role) || role === ROLE_ADMIN;
 const TEST_ACCOUNT = "Тестовий акаунт";
 const ROLE_LEFT = "Пішов(ла) з УАЛ"; // доступ закрито; у «Учасниках» — у розділі «Пішли з УАЛ»
 const F4_WAIT = "На розгляді", F4_YES = "Дозволено", F4_NO = "Заборонено", F4_CANCEL = "Скасовано";
@@ -121,6 +123,8 @@ const ACC_WAIT = "Очікує", ACC_YES = "Підтвердити", ACC_NO = "�
 const SITE_URL = "https://fixerhack.github.io/ual-infodb/";
 const MAX_EVENTS = 5000;       // скільки останніх рядків тримати в «Логах»
 const SEEN_EVERY_MS = 60 * 60 * 1000; // «Востаннє на сайті» оновлюємо не частіше ніж раз на годину
+const SESSION_IDLE_DAYS = 90;          // пристрій, з якого стільки днів не заходили, мусить увійти знову (посилання чи запит)
+const sessionStale_ = (d) => d.seen instanceof Date && Date.now() - d.seen.getTime() > SESSION_IDLE_DAYS * 864e5;
 
 // Колонки аркуша «Люди»
 const P_NAME = 1, P_ROLE = 2, P_ACCESS = 3, P_BLOCKED = 4, P_LIMIT = 5, P_DEVICES = 6, P_COUNT = 7, P_BOOKS = 8,
@@ -571,7 +575,7 @@ function people_() {
       byName[name] = rec;
       if (rec.role === ROLE_LEFT) left.push(name);       // пішли з УАЛ — ні входу, ні бібліотеки
       else list.push(name);
-      if (!isStaff_(rec.role) && rec.role !== ROLE_LEFT && name !== TEST_ACCOUNT) choose.push(name);   // ментори входять лише за своїм посиланням
+      if (!linkOnly_(rec.role) && rec.role !== ROLE_LEFT && name !== TEST_ACCOUNT) choose.push(name);   // ментори й адміни входять лише за своїм посиланням
       if (rec.code) byCode[rec.code] = rec;
       if (rec.old) byOld[rec.old] = rec;
     });
@@ -608,7 +612,7 @@ function addDevice_(person, dev, type, ua, why, devs) {
   if (same) return same.session;
   const session = newToken_(), now = new Date();
   const sh = devs.sheet;
-  sh.appendRow([person.name, safe_(type), safe_(ua), now, now, false, safe_(dev), session]);
+  sh.appendRow([safe_(person.name), safe_(type), safe_(ua), now, now, false, safe_(dev), session]);
   sh.getRange(sh.getLastRow(), D_LOGOUT).insertCheckboxes();
   dropCache_(["devices"]);
   logEvent_("Новий пристрій", "", person.name, dev, type, why);
@@ -646,6 +650,7 @@ function whoBySession_(token, dev, type, ua) {
   }
   const rec = ppl.byName[d.name];
   if (!rec) return null;
+  if (sessionStale_(d)) return null;              // давно не заходили — код сесії більше не діє
   if (!(d.seen instanceof Date) || Date.now() - d.seen.getTime() > SEEN_EVERY_MS) {
     const sh = devs.sheet;                         // рядок із кешу — перевіряємо, що це той самий пристрій
     if (String(sh.getRange(d.row, D_SESSION).getValue()).trim() === token) sh.getRange(d.row, D_SEEN).setValue(new Date());
@@ -860,15 +865,16 @@ function processAccess_() {
       logEvent_("Доступ відхилено", "", name, r[4], r[5], "людина пішла з УАЛ");
       return;
     }
-    if (rec && isStaff_(rec.role)) {               // ментори й керівник — лише за особистим посиланням
+    if (rec && linkOnly_(rec.role)) {             // ментори, керівник і адміни — лише за особистим посиланням
       sheet.getRange(i + 2, 8).setValue(ACC_REJ);
-      logEvent_("Доступ відхилено", "", name, r[4], r[5], "ментор входить лише за особистим посиланням");
+      logEvent_("Доступ відхилено", "", name, r[4], r[5], rec.role + " входить лише за особистим посиланням");
       return;
     }
     if (!rec) {                                     // нова людина — дописуємо в «Люди» студентом
-      ppl.sheet.getRange(lastPersonRow_(ppl.sheet) + 1, 1, 1, P_OLD).setValues([[name, ROLE_STUDENT, true, false, "", "", "", "", "", false, newToken_(), ""]]);
+      ppl.sheet.getRange(lastPersonRow_(ppl.sheet) + 1, 1, 1, P_OLD).setValues([[safe_(name), ROLE_STUDENT, true, false, "", "", "", "", "", false, newToken_(), ""]]);
       ensurePeople_();
       ppl = people_(); rec = ppl.byName[name];
+      if (!rec) { logEvent_("Помилка", "", name, r[4], r[5], "запит доступу: людину не вдалося додати в «Люди»"); return; }
     } else if (!rec.access) {
       ppl.sheet.getRange(rec.row, P_ACCESS).setValue(true);
       dropCache_(["people"]);
@@ -1790,6 +1796,13 @@ function loans_(fresh) {
   });
 }
 
+// Гостям (без входу) — лише «вільна / на руках», без імен
+function guestLoans_() {
+  const loans = loans_(), out = {};
+  Object.keys(loans).forEach((id) => { out[id] = { name: "", date: loans[id].date }; });
+  return out;
+}
+
 function catalog_() {
   try { return JSON.parse(PROPS.getProperty("books") || "[]"); } catch (e) { return []; }
 }
@@ -2277,21 +2290,42 @@ const EDGE_EVERY_MIN = 10, EDGE_BEAT_MIN = 20;
 function edgeDirty_() { try { cache_().put("edgeDirty", "1", 21600); } catch (e) {} }
 const hex_ = (bytes) => bytes.map((b) => ((b + 256) % 256).toString(16).padStart(2, "0")).join("");
 const sha_ = (s) => hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8));
+// Адресу з «Налаштувань» запам'ятовуємо (властивість EDGE_URL) при першому знімку. Якщо її потім змінили в таблиці,
+// знімок (а з ним секрет і всі сесії) і далі йде на стару адресу, доки зміну не підтвердять функцією edgeTrustUrl()
+// у редакторі скрипта: так той, хто має доступ лише до таблиці, не перенаправить секрет на свій сервер.
 function edgeConf_() {
   const url = String(settings_()[SET_EDGE_URL] || "").trim().replace(/\/+$/, ""), key = PROPS.getProperty("EDGE_SECRET");
-  return /^https:\/\//.test(url) && key ? { url, key } : null;
+  if (!/^https:\/\//.test(url) || !key) return null;
+  const pinned = PROPS.getProperty("EDGE_URL");
+  if (!pinned) { PROPS.setProperty("EDGE_URL", url); return { url, key }; }
+  return pinned === url ? { url, key } : { url: pinned, key, changed: url };
+}
+// Запусти вручну, якщо справді переніс Worker на нову адресу (вписану в «Налаштування»)
+function edgeTrustUrl() {
+  const url = String(settings_()[SET_EDGE_URL] || "").trim().replace(/\/+$/, "");
+  if (!/^https:\/\//.test(url)) { Logger.log("У «" + SET_EDGE_URL + "» немає адреси https://…"); return; }
+  PROPS.setProperty("EDGE_URL", url);
+  Logger.log("✅ Нова адреса Worker'а прийнята: " + url);
+  edgePush_(true);
 }
 // Секрет для Worker'а: запусти один раз і встав показане значення в `npx wrangler secret put EDGE_SECRET`
+// Журнал виконання бачать усі редактори проєкту, тому повністю секрет показується лише щойно створений.
+// Потрібно ще раз (або він міг потрапити не туди) — edgeSecretNew(): новий секрет, старий перестає діяти.
 function edgeSecret() {
   let key = PROPS.getProperty("EDGE_SECRET");
-  if (!key) { key = Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, ""); PROPS.setProperty("EDGE_SECRET", key); }
-  Logger.log("EDGE_SECRET = " + key);
+  if (key) { Logger.log("EDGE_SECRET уже є (" + key.slice(0, 4) + "…). Новий: функція edgeSecretNew()"); return; }
+  return edgeSecretNew();
+}
+function edgeSecretNew() {
+  const key = Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "");
+  PROPS.setProperty("EDGE_SECRET", key);
+  Logger.log("EDGE_SECRET = " + key + "\nВстав його: npx wrangler secret put EDGE_SECRET. До того Worker відповідатиме «запасним шляхом» через Apps Script.");
   return key;
 }
 // Усе, що Worker'у треба, щоб відповідати як ?all=1. Логіка входу й банів — та сама, що в whoBySession_/hiddenFor_.
 function edgeSnapshot_() {
   const ppl = people_(), devs = devices_(), sessions = {}, people = {};
-  devs.rows.forEach((d) => { if (ppl.byName[d.name] && ppl.byName[d.name].ok) sessions[sha_(d.session)] = { n: d.name, d: d.dev }; });
+  devs.rows.forEach((d) => { if (ppl.byName[d.name] && ppl.byName[d.name].ok && !sessionStale_(d)) sessions[sha_(d.session)] = { n: d.name, d: d.dev }; });
   // спільні розділи — один раз; ім'я й роль Worker підставляє сам
   const all = { ok: true, name: "", role: "", hide: [] }, shared = {};
   ["schedule", "f4cal", "members", "council", "bdays"].forEach((k) => { shared[k] = section_(k, all); });
@@ -2311,6 +2345,7 @@ function edgeSnapshot_() {
 function edgePush_(force) {
   const conf = edgeConf_();
   if (!conf) return "off";
+  if (conf.changed) { try { setSetting_(SET_EDGE_STATE, "⚠️ " + stamp_(new Date()) + " · адресу в таблиці змінено на " + conf.changed.slice(0, 80) + " — знімок і далі йде на " + conf.url + ". Якщо зміна справжня, запусти edgeTrustUrl() у редакторі скрипта."); } catch (e) {} }
   const snap = edgeSnapshot_(), body = JSON.stringify(snap);
   const hash = sha_(JSON.stringify(Object.assign({}, snap, { v: 0 })));
   const at = Number(PROPS.getProperty("edgeAt") || 0);
@@ -2319,7 +2354,7 @@ function edgePush_(force) {
                                                        headers: { Authorization: "Bearer " + conf.key }, muteHttpExceptions: true });
   const ok = r.getResponseCode() === 200;
   if (ok) { PROPS.setProperty("edgeHash", hash); PROPS.setProperty("edgeAt", String(Date.now())); }
-  try { setSetting_(SET_EDGE_STATE, (ok ? "✅ " : "❌ ") + stamp_(new Date()) + (ok ? " · " + Math.round(body.length / 1024) + " КБ" : " · " + r.getResponseCode() + " " + String(r.getContentText()).slice(0, 120))); } catch (e) {}
+  if (!conf.changed || !ok) try { setSetting_(SET_EDGE_STATE, (ok ? "✅ " : "❌ ") + stamp_(new Date()) + (ok ? " · " + Math.round(body.length / 1024) + " КБ" : " · " + r.getResponseCode() + " " + String(r.getContentText()).slice(0, 120))); } catch (e) {}
   return ok ? "sent" : "error";
 }
 // Щохвилини: якщо щось змінилося (edgeDirty_) або давно не надсилали — новий знімок
@@ -2423,11 +2458,10 @@ function doGet(e) {
   for (const q in one) if (p[q]) return json_(section_(one[q], whoBySession_(p.token)));
   // Імена (хто взяв книжку, список людей) — лише тим, хто ввійшов; гостям — тільки «вільна / на руках»
   const viewer = cleanToken_(p.token) ? whoBySession_(p.token) : null, member = !!(viewer && viewer.ok);
-  const loans = loans_(), shown = {};
-  Object.keys(loans).forEach((id) => { shown[id] = member ? loans[id] : { name: "", date: loans[id].date }; });
-  return json_({ ok: true, loans: shown, students: member ? people_().list : [], catalog: catalog_().map((b) => b.id).sort().join(",") });
+  return json_({ ok: true, loans: member ? loans_() : guestLoans_(), students: member ? people_().list : [], catalog: catalog_().map((b) => b.id).sort().join(",") });
 }
 
+const BAD_LINK_ = "Посилання недійсне або вже замінене новим. Впиши своє прізвище та ім'я нижче — адміністратор підтвердить, або попроси в нього нове посилання.";
 function doPost(e) {
   let d = {};
   try { d = JSON.parse(e.postData.contents || "{}"); } catch (err) { return json_({ ok: false, error: "Некоректний запит" }); }
@@ -2443,6 +2477,9 @@ function doPost(e) {
     const pg = String(d.page || "").slice(0, 80);
     if (!dev || throttle_("v:" + dev + ":" + pg, 1, 600) || throttle_("vd:" + dev, 60, 3600) || throttle_("vg", 400, 600)) return json_({ ok: true });
     const who = whoBySession_(d.token, dev, type, ua);
+    // гості (без входу) можуть міняти код пристрою скільки завгодно — їхні перегляди пишемо з малим спільним лімітом,
+    // щоб спамом не витерти «Логи» (там лише MAX_EVENTS рядків)
+    if (!(who && who.ok) && throttle_("vguest", 20, 600)) return json_({ ok: true });
     logEvent_(blockOf_(dev) === BLOCK_SITE ? "Перегляд (заблоковано)" : "Перегляд", d.page, who ? who.name : "", dev, type, String(d.title || "") + (ua ? " · " + ua : ""));
     return json_({ ok: true });
   }
@@ -2512,6 +2549,28 @@ function doPost(e) {
     return json_({ ok: true });
   }
 
+  // «Це не я» / «Вийти» на сайті: код сесії цього пристрою перестає діяти (рядок у «Пристроях» видаляється)
+  if (d.action === "logout") {
+    const token = cleanToken_(d.token);
+    if (!token || throttle_("lo:" + (dev || "none"), 10, 600)) return json_({ ok: true });
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(15000)) return json_({ ok: false, error: "Сервер зайнятий — спробуй ще раз за хвилинку" });
+    try {
+      const sh = siteSheet_(SHEET_DEVICES), n = sh ? sh.getLastRow() - 1 : 0;
+      if (n > 0) {
+        const v = sh.getRange(2, 1, n, D_SESSION).getValues();
+        for (let i = v.length - 1; i >= 0; i--) {
+          if (String(v[i][D_SESSION - 1]).trim() !== token) continue;
+          sh.deleteRow(i + 2);
+          logEvent_("Вихід з пристрою", "", v[i][D_NAME - 1], v[i][D_DEV - 1], v[i][D_TYPE - 1], "людина вийшла на сайті");
+        }
+        dropCache_(["devices"]);
+        countDevices_();
+      }
+    } finally { lock.releaseLock(); }
+    return json_({ ok: true });
+  }
+
   // Вкладку закрили або сховали — позначаємо «не на сайті»
   if (d.action === "bye") {
     const who = whoBySession_(d.token, dev, type, ua);
@@ -2526,10 +2585,16 @@ function doPost(e) {
   if (!isOpen && (!pre || !pre.ok)) {
     if (throttle_("anon", 300, 600)) return json_({ ok: false, error: "Забагато запитів — спробуй трохи пізніше" });
     const libAct = ["f4", "f4cancel", "f4report"].indexOf(d.action) < 0;
-    return json_(libAct ? { ok: false, auth: false, error: "Спершу підтверди, хто ти", loans: loans_() } : { ok: false, auth: false, error: "Спершу підтверди, хто ти" });
+    return json_(libAct ? { ok: false, auth: false, error: "Спершу підтверди, хто ти", loans: guestLoans_() } : { ok: false, auth: false, error: "Спершу підтверди, хто ти" });
   }
-  if (isOpen && (throttle_("o:" + (dev || "none"), 10, 600) || throttle_("og", 60, 600))) {
+  if (isOpen && throttle_("o:" + (dev || "none"), 10, 600)) {
     return json_({ ok: false, error: "Забагато спроб — зачекай кілька хвилин і спробуй ще раз" });
+  }
+  // Недійсне посилання — відповідаємо одразу, без блокування скрипта. Спільний ліміт обмежує лише записи в «Логи»,
+  // тож спам фальшивими кодами не заважає входити тим, у кого посилання справжнє.
+  if (d.action === "claim" && !people_().byCode[cleanToken_(d.token)]) {
+    if (!throttle_("cbad", 60, 600)) logEvent_("Недійсне посилання", "", "", dev, type, "");
+    return json_({ ok: false, error: BAD_LINK_ });
   }
 
   const lock = LockService.getScriptLock();
@@ -2538,10 +2603,7 @@ function doPost(e) {
     // Вхід за особистим посиланням: додаємо пристрій (у межах ліміту) і видаємо код сесії
     if (d.action === "claim") {
       const rec = people_().byCode[cleanToken_(d.token)];
-      if (!rec) {
-        logEvent_("Недійсне посилання", "", "", dev, type, "");
-        return json_({ ok: false, error: "Посилання недійсне або вже замінене новим. Впиши своє прізвище та ім'я нижче — адміністратор підтвердить, або попроси в нього нове посилання." });
-      }
+      if (!rec) return json_({ ok: false, error: BAD_LINK_ });
       if (!rec.ok) return json_({ ok: false, error: "Доступ для «" + rec.name + "» закрито. Звернись до адміністратора." });
       if (blockOf_(dev) === BLOCK_SITE) return json_({ ok: false, error: "З цього пристрою доступ заборонено." });
       const devs = devices_();
@@ -2565,11 +2627,12 @@ function doPost(e) {
       // ім'я вписують руками — шукаємо в «Людях» без урахування регістру, апострофів і порядку слів
       const known = findPerson_(typed), name = known ? known.name : typed, isNew = !known;
       if (known && known.role === ROLE_LEFT) return json_({ ok: false, error: "Доступ закрито. Звернись до адміністратора." });
-      if (known && isStaff_(known.role)) return json_({ ok: false, error: "Ментори й керівник входять лише за своїм особистим посиланням. Попроси його в адміністратора." });
+      if (known && linkOnly_(known.role)) return json_({ ok: false, error: "Ментори, керівник і адміністратори входять лише за своїм особистим посиланням. Попроси його в адміністратора." });
       const { sheet, rows } = accessRows_();
       const open = rows.find((r) => String(r[4]) === dev && String(r[2]).trim() === name && !String(r[7]).trim());
       if (open) return json_({ ok: true, req: String(open[0]) });
-      if (throttle_("a:" + (dev || "none"), 3, 3600) || throttle_("ag", 30, 3600)) return json_({ ok: false, error: "Забагато запитів доступу — спробуй пізніше або попроси в адміністратора особисте посилання" });
+      // ліміт: з пристрою; на ім'я відомої людини — окремо (спам на одне ім'я не блокує решту); на нові імена — спільний
+      if (throttle_("a:" + (dev || "none"), 3, 3600) || (known ? throttle_("an:" + nameKey_(name), 5, 3600) : throttle_("ag", 30, 3600))) return json_({ ok: false, error: "Забагато запитів доступу — спробуй пізніше або попроси в адміністратора особисте посилання" });
       const check = accessCheck_(known, name);
       if (!String(sheet.getRange(1, A_CHECK).getValue()).trim()) sheet.getRange(1, A_CHECK).setValue("Перевірка").setFontWeight("bold");
       const id = newToken_();
@@ -2657,7 +2720,8 @@ function doPost(e) {
       return json_({ ok: true, mine: myF4_(who.name) });
     }
 
-    if (d.books) saveCatalog_(d.books);              // сюди доходять лише впізнані люди
+    // Каталог книжок замінюють лише адмін, ментори й керівник: інакше будь-хто міг би стерти його одним запитом
+    if (d.books && who && who.ok && (who.role === ROLE_ADMIN || isStaff_(who.role))) saveCatalog_(d.books);
     const log = lib_().getSheetByName(SHEET_LOG);
     const loans = loans_(true);                      // для запису — завжди свіжий стан, не з кешу
 

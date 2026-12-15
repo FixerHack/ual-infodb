@@ -18,6 +18,13 @@ const UAL_EDGE_URL = "https://ual-edge.ual-lviv.workers.dev";
 // Без підтвердженої особи сайт тоді відправляє на сторінку «Хто ти?» (vhid). Останній стан перемикача
 // пам'ятається в браузері, тож сторінки не блимають.
 
+// Сайт не можна вбудовувати в чужі сторінки (clickjacking): GitHub Pages не дає заголовка X-Frame-Options,
+// а frame-ancestors у <meta> не працює — тож ховаємо сторінку, якщо її відкрили у фреймі.
+if (window.top !== window.self) {
+  document.documentElement.style.display = "none";
+  try { window.top.location = window.location.href; } catch (e) {}
+}
+
 const UAL = (() => {
   const get = (k) => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
   const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -43,6 +50,14 @@ const UAL = (() => {
   let gate = get("ual-gate");                    // "1" — вхід обов'язковий, "0" — ні, "" — ще не знаємо
   if (gate === "1" && !token) toVhid();
   function setIdentity(t, name, r) { if (name !== me) dropData(); token = t; me = name; role = r || role || ""; set("ual-token", t); set("ual-me", name); set("ual-role", role); }
+  // «Це не я» / вихід: сервер закриває сесію цього пристрою, а браузер забуває, хто ти
+  function logout() {
+    if (UAL_API_URL && token) {
+      const body = JSON.stringify({ action: "logout", device, ua, type, token });
+      try { fetch(UAL_API_URL, { method: "POST", body, mode: "no-cors", keepalive: true }); } catch (e) {}
+    }
+    clearIdentity();
+  }
   function clearIdentity() { token = ""; me = ""; role = ""; dropData(); try { ["ual-token", "ual-me", "ual-role", "ual-bdays"].forEach((k) => localStorage.removeItem(k)); } catch (e) {} }
   // Дані розділів (розклад, F4, учасники…) — у браузері, щоб сторінки відкривались миттєво. Чужі людині — стираємо.
   const SECTIONS = ["schedule", "f4cal", "members", "council", "bdays", "f4"];
@@ -82,7 +97,7 @@ const UAL = (() => {
     el.innerHTML = `<div class="block-box"><div class="block-ico">🔒</div><h1>Тебе заблокував власник сайту</h1>
       <p>…або ти просто не уалівець 🙂</p>
       <button class="btn" type="button" id="ual-retry">Спробувати ще раз</button>
-      <p class="block-note">Якщо це помилка — напиши власнику сайту й назви код пристрою: <b>${device}</b></p></div>`;
+      <p class="block-note">Якщо це помилка — напиши власнику сайту й назви код пристрою: <b>${esc(device)}</b></p></div>`;
     document.body.appendChild(el);
     document.getElementById("ual-retry").addEventListener("click", (e) => {
       e.target.disabled = true;
@@ -242,7 +257,7 @@ const UAL = (() => {
   }
 
   return {
-    device, ua, type, logView, checkBlock, setIdentity, clearIdentity, notices, noticeSeen, maint, birthdays, data, putData,
+    device, ua, type, logView, checkBlock, setIdentity, clearIdentity, logout, notices, noticeSeen, maint, birthdays, data, putData,
     get token() { return token; }, hidden() { try { return JSON.parse(get("ual-hide") || "[]"); } catch (e) { return []; } }, get me() { return me; }, get role() { return role; },
     lastName: () => get("ual-last-name"),
     rememberName: (n) => set("ual-last-name", n),
