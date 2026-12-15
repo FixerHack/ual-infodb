@@ -6,6 +6,13 @@ function esc(s) {
 }
 
 const UAL_API_URL = "https://script.google.com/macros/s/AKfycbzsEvrB_eoq8d1ABNl3M9M3WNXznP-2vhiNuFHJfIkXLa4m-QPLrCqORxDKFRwOMYE/exec";
+// Швидкий сервер (Cloudflare Worker, папка edge/): віддає те саме, що Apps Script, за десятки мілісекунд.
+// Порожньо — сайт ходить напряму в Apps Script. Якщо Worker не відповів — теж Apps Script.
+const UAL_EDGE_URL = "";
+// з'єднання з серверами — наперед, поки вантажиться сторінка
+[UAL_EDGE_URL, "https://script.google.com", "https://script.googleusercontent.com"].filter(Boolean).forEach((h) => {
+  try { const l = document.createElement("link"); l.rel = "preconnect"; l.href = h; l.crossOrigin = ""; document.head.appendChild(l); } catch (e) {}
+});
 
 // Вхід лише для студентів: вмикається перемикачем «Вхід лише для студентів» у таблиці «УАЛ · Сайт → Налаштування».
 // Без підтвердженої особи сайт тоді відправляє на сторінку «Хто ти?» (vhid). Останній стан перемикача
@@ -35,8 +42,11 @@ const UAL = (() => {
   };
   let gate = get("ual-gate");                    // "1" — вхід обов'язковий, "0" — ні, "" — ще не знаємо
   if (gate === "1" && !token) toVhid();
-  function setIdentity(t, name, r) { token = t; me = name; role = r || role || ""; set("ual-token", t); set("ual-me", name); set("ual-role", role); }
-  function clearIdentity() { token = ""; me = ""; role = ""; try { ["ual-token", "ual-me", "ual-role", "ual-bdays"].forEach((k) => localStorage.removeItem(k)); } catch (e) {} }
+  function setIdentity(t, name, r) { if (name !== me) dropData(); token = t; me = name; role = r || role || ""; set("ual-token", t); set("ual-me", name); set("ual-role", role); }
+  function clearIdentity() { token = ""; me = ""; role = ""; dropData(); try { ["ual-token", "ual-me", "ual-role", "ual-bdays"].forEach((k) => localStorage.removeItem(k)); } catch (e) {} }
+  // Дані розділів (розклад, F4, учасники…) — у браузері, щоб сторінки відкривались миттєво. Чужі людині — стираємо.
+  const SECTIONS = ["schedule", "f4cal", "members", "council", "bdays", "f4"];
+  function dropData() { try { SECTIONS.forEach((k) => { localStorage.removeItem("ual-d-" + k); localStorage.removeItem("ual-d-w-" + k); }); localStorage.removeItem("ual-d-at"); } catch (e) {} }
 
   // «iPhone · Safari», «Windows · Chrome» …
   const u = navigator.userAgent;
@@ -61,7 +71,7 @@ const UAL = (() => {
   // Екран блокування для пристроїв, заблокованих на весь сайт.
   // Статус перевіряється раз на хвилину, поки вкладка відкрита й видима (заодно це «пульс» для аркуша «Онлайн»).
   const CHECK_MS = 60 * 1000;
-  let checking = false;
+  let checking = null;                            // запит, що вже йде (його й повертаємо, а не новий)
 
   function showBlocked() {
     if (document.getElementById("ual-blocked")) return;
@@ -89,14 +99,21 @@ const UAL = (() => {
     let cached = {};
     try { cached = JSON.parse(get("ual-block") || "{}"); } catch (e) {}
     if (cached.block === "site") showBlocked();
-    if (checking || (!force && Date.now() - (cached.t || 0) < CHECK_MS - 5000)) return Promise.resolve();
-    checking = true;
-    return fetch(UAL_API_URL + "?check=1&device=" + encodeURIComponent(device) + "&token=" + encodeURIComponent(token) +
+    if (checking) return checking;
+    if (!force && Date.now() - (cached.t || 0) < CHECK_MS - 5000) return Promise.resolve(null);
+    // Один запит на все: хто ти, бани, повідомлення і дані всіх розділів (?all). Спершу — швидкий сервер.
+    const q = "device=" + encodeURIComponent(device) + "&token=" + encodeURIComponent(token) +
         "&type=" + encodeURIComponent(type) + "&ua=" + encodeURIComponent(ua) +
-        (token && document.visibilityState === "visible" ? "&page=" + encodeURIComponent(document.title.replace(/^УАЛ \| /, "")) : "") + "&t=" + Date.now())
-      .then((r) => r.json())
+        (token && document.visibilityState === "visible" ? "&page=" + encodeURIComponent(document.title.replace(/^УАЛ \| /, "")) : "") + "&t=" + Date.now();
+    const direct = () => fetch(UAL_API_URL + "?all=1&" + q).then((r) => r.json());
+    const ask = UAL_EDGE_URL
+      ? fetch(UAL_EDGE_URL + "/all?" + q, { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined })
+          .then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((r) => (r && r.ok ? r : direct())).catch(direct)
+      : direct();
+    return (checking = ask
       .then((r) => {
-        if (!r || !r.ok) return;
+        if (!r || !r.ok) return null;
+        if (r.data && typeof r.data === "object") saveData(r.data, r.v);
         set("ual-block", JSON.stringify({ block: r.block || "", t: Date.now() }));
         gate = r.gate === true ? "1" : "0"; set("ual-gate", gate);
         if (r.newToken) { token = r.newToken; set("ual-token", token); }   // перехід зі старого входу на код пристрою
@@ -118,12 +135,59 @@ const UAL = (() => {
           set("ual-notices", JSON.stringify(r.notices));
           try { window.dispatchEvent(new Event("ual:notices")); } catch (e) {}
         }
-        if (gate === "1" && !token) { toVhid(); return; }
+        if (gate === "1" && !token) { toVhid(); return r; }
         if (r.block === "site") showBlocked();
         else if (document.getElementById("ual-blocked")) location.reload();
+        return r;
       })
-      .catch(() => {})
-      .finally(() => { checking = false; });
+      .catch(() => null)
+      .finally(() => { checking = null; }));
+  }
+
+  // Свіжі дані розділів → у браузер; сторінки, що їх показують, оновлюються самі (подія ual:data)
+  // v — коли зроблено ці дані на сервері. Якщо людина щойно щось записала (putData), а знімок швидкого
+  // сервера старший за цей запис — лишаємо своє, доки не прийде новіший знімок.
+  function saveData(d, v) {
+    set("ual-d-at", String(Date.now()));
+    SECTIONS.forEach((k) => {
+      if (!d[k]) return;
+      if (v && v < (Number(get("ual-d-w-" + k)) || 0)) return;
+      const val = JSON.stringify(d[k]);
+      if (val === get("ual-d-" + k)) return;
+      set("ual-d-" + k, val);
+      try { window.dispatchEvent(new CustomEvent("ual:data", { detail: k })); } catch (e) {}
+    });
+  }
+  // Розділ для сторінки: cb(дані) одразу з браузера (якщо є), потім — щойно прийде свіже й воно інше.
+  // legacy — назва старого окремого запиту (?schedule=1…), якщо сервер ще не вміє ?all.
+  const LEGACY = { schedule: "schedule", f4cal: "f4cal", members: "members", council: "council", bdays: "birthdays", f4: "f4" };
+  const FRESH_MS = 20 * 1000;
+  function data(key, cb) {
+    let last = get("ual-d-" + key), done = false;
+    const give = (v, cachedNow) => { done = true; try { cb(v, cachedNow); } catch (e) { console.error(e); } };
+    if (last) { try { give(JSON.parse(last), true); } catch (e) { last = ""; } }
+    window.addEventListener("ual:data", (e) => {
+      if (e.detail !== key) return;
+      const v = get("ual-d-" + key);
+      if (v && v !== last) { last = v; give(JSON.parse(v), false); }
+    });
+    if (last && Date.now() - (Number(get("ual-d-at")) || 0) < FRESH_MS) return;
+    checkBlock(true).then((r) => {
+      if (r && r.data) { if (!done && r.data[key]) give(r.data[key], false); return; }
+      if (r && r.block === "site") return;
+      // сервер без ?all (старий скрипт) або недоступний — окремий запит, як раніше
+      fetch(UAL_API_URL + "?" + LEGACY[key] + "=1&token=" + encodeURIComponent(token) + "&t=" + Date.now())
+        .then((x) => x.json())
+        .then((x) => { const v = JSON.stringify(x); if (x && x.ok) set("ual-d-" + key, v); if (v !== last) { last = v; give(x, false); } })
+        .catch(() => { if (!done) give(null, false); });
+    });
+  }
+  // Після запису (заявка F4 тощо) сторінка кладе свіжу відповідь сюди, щоб інші сторінки її теж бачили
+  function putData(key, patch) {
+    let cur = {};
+    try { cur = JSON.parse(get("ual-d-" + key) || "{}"); } catch (e) {}
+    set("ual-d-" + key, JSON.stringify(Object.assign(cur, patch)));
+    set("ual-d-w-" + key, String(Date.now()));
   }
 
   // Періодична перевірка лише для видимої вкладки
@@ -170,22 +234,15 @@ const UAL = (() => {
   // Елемент списку: { n: "Прізвище Ім'я По батькові", d: день, m: місяць } (d = m = 0 — дата не вказана)
   function birthdays(cb) {
     if (!token) return cb(null);
-    let cached = null;
-    try { cached = JSON.parse(get("ual-bdays") || "null"); } catch (e) {}
-    if (cached) cb(cached);
-    fetch(UAL_API_URL + "?birthdays=1&token=" + encodeURIComponent(token) + "&t=" + Date.now())
-      .then((r) => r.json())
-      .then((r) => {
-        if (r.auth === false) { clearIdentity(); return cb(null); }
-        if (!r.ok || !Array.isArray(r.people)) { if (!cached) cb([]); return; }   // старий скрипт ще не знає цього запиту
-        const fresh = JSON.stringify(r.people);
-        if (fresh !== JSON.stringify(cached)) { set("ual-bdays", fresh); cb(r.people); }
-      })
-      .catch(() => { if (!cached) cb([]); });
+    data("bdays", (r) => {
+      if (!r) return cb([]);
+      if (r.auth === false) { clearIdentity(); return cb(null); }
+      cb(r.ok && Array.isArray(r.people) ? r.people : []);
+    });
   }
 
   return {
-    device, ua, type, logView, checkBlock, setIdentity, clearIdentity, notices, noticeSeen, maint, birthdays,
+    device, ua, type, logView, checkBlock, setIdentity, clearIdentity, notices, noticeSeen, maint, birthdays, data, putData,
     get token() { return token; }, hidden() { try { return JSON.parse(get("ual-hide") || "[]"); } catch (e) { return []; } }, get me() { return me; }, get role() { return role; },
     lastName: () => get("ual-last-name"),
     rememberName: (n) => set("ual-last-name", n),

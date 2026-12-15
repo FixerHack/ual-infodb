@@ -69,6 +69,13 @@ const PROOF_KEEP_DAYS = 14, PROOF_GONE = "🗑 файли видалено ав�
 const PROOF_MIME = /^(image|video|audio)\/|^application\/(pdf|msword|vnd\.openxmlformats|vnd\.ms-|vnd\.oasis)|^text\/plain$/;
 // Бан F4: 3 відхилені заявки, подані за один день — 3 дні без права подавати
 const F4_BAN_AFTER = 3, F4_BAN_DAYS = 3, SHEET_F4_BANS = "Бани F4";
+// Між двома F4 однієї людини — щонайменше F4_GAP_DAYS днів: F4 у вівторок → наступний не раніше середи через тиждень.
+// Рахуються дозволені й ті, що на розгляді (відхилені й скасовані місце звільняють).
+const F4_GAP_DAYS = 7, SET_F4_GAP = "F4: мінімум днів між F4";
+const f4Gap_ = () => { const v = settings_()[SET_F4_GAP]; return v === "" || v == null || isNaN(Number(v)) ? F4_GAP_DAYS : Math.max(0, Math.floor(Number(v))); };
+// Немає звіту за дозволений F4 (вікно — до 23:59 наступного дня) → F4 закрито на місяць від дати того F4.
+// Діє для F4 з цієї дати; ментор знімає бан галочкою «Зняти бан» у «Бани F4» (у звіт допишеться «пробачено»).
+const F4_REPORT_BAN_FROM = "2026-12-15", F4_REPORT_FORGIVEN = "— звіту немає, бан знято ментором";
 const F4_OTHER = "Інше";
 // «Заборонені дні» (приватна таблиця F4): важливі події, на які F4 брати не можна. Студенти бачать дати й причину.
 const SHEET_F4_CLOSED = "Заборонені дні";
@@ -158,7 +165,7 @@ function cached_(key, fn) {
   try { cache_().put(key, JSON.stringify(v), CACHE_TTL); } catch (e) {}
   return v;
 }
-function dropCache_(keys) { try { cache_().removeAll(keys || SITE_KEYS.concat(LIB_KEYS)); } catch (e) {} }
+function dropCache_(keys) { try { cache_().removeAll(keys || SITE_KEYS.concat(LIB_KEYS)); } catch (e) {} edgeDirty_(); }
 const listRule_ = (items) => SpreadsheetApp.newDataValidation().requireValueInList(items, true).setAllowInvalid(false).build();
 const bold_ = (sh, headers) => sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
 const stamp_ = (d, f) => Utilities.formatDate(d, Session.getScriptTimeZone(), f || "dd.MM.yyyy HH:mm");
@@ -481,6 +488,9 @@ function installTriggers_() {
   // кожні 5 хв: «Онлайн» — хто зник без «bye», стає ⚪
   if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === "onOnlineTick"))
     ScriptApp.newTrigger("onOnlineTick").timeBased().everyMinutes(5).create();
+  // щохвилини: знімок для швидкого сервера (якщо його налаштовано — інакше тригер одразу виходить)
+  if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === "onEdgeTick"))
+    ScriptApp.newTrigger("onEdgeTick").timeBased().everyMinutes(1).create();
   // щоночі зсуваємо «Календар» F4 на новий день
   if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === "onF4Daily"))
     ScriptApp.newTrigger("onF4Daily").timeBased().everyDays(1).atHour(0).nearMinute(5).create();
@@ -879,16 +889,25 @@ function parseDay_(s) {
   return isNaN(d) ? null : d;
 }
 
+// Заявки читаємо з таблиці F4 раз на запит (memo_) і тримаємо в кеші: відкривати іншу таблицю — повільно.
+// Після кожного запису — f4Changed_() (rebuildF4_ робить це сам).
+function f4Changed_() { delete memo_.f4rows; try { cache_().removeAll(["f4rows"]); } catch (e) {} edgeDirty_(); }
 function f4Rows_() {
-  const ss = f4_();
-  const q = ss && ss.getSheetByName(SHEET_F4);
-  if (!q || q.getLastRow() < 2) return [];
-  return q.getRange(2, 1, q.getLastRow() - 1, F_PROOF).getValues()
+  if (!memo_.f4rows) {
+    const raw = cached_("f4rows", () => {
+      const ss = f4_();
+      const q = ss && ss.getSheetByName(SHEET_F4);
+      if (!q || q.getLastRow() < 2) return [];
+      return q.getRange(2, 1, q.getLastRow() - 1, F_PROOF).getValues().map((r) => r.map((v) => (v instanceof Date ? { t: v.getTime() } : v)));
+    });
+    memo_.f4rows = raw.map((r) => r.map((v) => (v && typeof v === "object" && v.t ? new Date(v.t) : v)))
     .map((r, i) => ({ row: i + 2, id: String(r[F_ID - 1]), at: r[F_AT - 1], name: String(r[F_NAME - 1]).trim(), date: r[F_DATE - 1], reason: String(r[F_REASON - 1]),
                       status: [F4_YES, F4_NO, F4_CANCEL].indexOf(String(r[F_STATUS - 1]).trim()) >= 0 ? String(r[F_STATUS - 1]).trim() : F4_WAIT,
                       comment: String(r[F_COMMENT - 1] || ""), report: String(r[F_REPORT - 1] || ""), reportAt: r[F_REPORT_AT - 1],
                       proof: String(r[F_PROOF - 1] || "").split("\n").map((x) => x.trim()).filter((x) => x && x.indexOf("🗑") !== 0) }))
     .filter((r) => r.name && r.date instanceof Date);
+  }
+  return memo_.f4rows.slice();
 }
 const isTestF4_ = (r) => /^ТЕСТ(\s|·|$)/.test(String(r.comment).trim().toUpperCase()) || r.name === TEST_ACCOUNT;
 
@@ -969,10 +988,37 @@ function f4FreeRow_(q) {
 // ---------------------------------------------------------------------------
 // Бан F4. Зберігається в «Людях» (☐ Бан F4 + «Бан F4 до»); у приватній F4 — дзеркало «Бани F4».
 // ---------------------------------------------------------------------------
-function f4BanInfo_(name) {
-  const rec = people_().byName[name];
-  if (!rec || !rec.f4ban) return null;
-  return rec.f4banUntil ? { until: rec.f4banUntil.toISOString(), untilText: stamp_(rec.f4banUntil, "dd.MM о HH:mm") } : { until: "", untilText: "" };
+function f4BanInfo_(name, rows) {
+  const rec = people_().byName[name], rep = f4ReportBan_(name, rows);
+  const man = rec && rec.f4ban ? { until: rec.f4banUntil, why: "manual" } : null;
+  // діє той бан, що довший (ручний «до зняття» — найдовший)
+  const b = !man ? rep : !rep ? man : !man.until ? man : rep.until > man.until ? rep : man;
+  if (!b) return null;
+  return b.until ? { until: b.until.toISOString(), untilText: stamp_(b.until, "dd.MM о HH:mm"), why: b.why, day: b.day || "" }
+                 : { until: "", untilText: "", why: b.why };
+}
+// Бан за відсутній звіт: { until, why: "report", day: "yyyy-MM-dd" } або null
+const f4Days_ = (a, b) => Math.round((parseDay_(a) - parseDay_(b)) / 864e5);
+function f4ReportBan_(name, rows) {
+  const test = f4Test_(), now = Date.now();
+  let best = null;
+  (rows || f4Rows_()).forEach((r) => {
+    if (r.name !== name || (!test && isTestF4_(r)) || reportState_(r) !== "missed") return;
+    const day = dayKey_(r.date);
+    if (day < F4_REPORT_BAN_FROM) return;
+    const until = new Date(r.date.getFullYear(), r.date.getMonth() + 1, r.date.getDate(), 0, 0, 0);
+    if (until.getTime() > now && (!best || until > best.until)) best = { until, why: "report", day };
+  });
+  return best;
+}
+// Найближчий F4 цієї людини ближче ніж за F4_GAP_DAYS днів від key (той самий день не рахуємо — це «вже є заявка»)
+function f4Near_(name, key, rows) {
+  const test = f4Test_(), gap = f4Gap_();
+  if (!gap) return null;
+  return (rows || f4Rows_()).filter((r) => r.name === name && (r.status === F4_YES || r.status === F4_WAIT) && (test || !isTestF4_(r)))
+    .map((r) => ({ day: dayKey_(r.date), status: r.status }))
+    .filter((r) => r.day !== key && Math.abs(f4Days_(r.day, key)) <= gap)
+    .sort((a, b) => Math.abs(f4Days_(a.day, key)) - Math.abs(f4Days_(b.day, key)))[0] || null;
 }
 function f4Ban_(name, why) {
   const rec = people_().byName[name], pp = siteSheet_(SHEET_PEOPLE);
@@ -990,6 +1036,12 @@ function f4Unban_(name, why) {
   const rec = people_().byName[name], pp = siteSheet_(SHEET_PEOPLE);
   if (!rec || !pp) return;
   pp.getRange(rec.row, P_F4BAN, 1, 2).setValues([[false, ""]]);
+  // бан за відсутній звіт: дописуємо в «Звіт за день» позначку — такий F4 більше не рахується пропущеним
+  const q = f4_() && f4_().getSheetByName(SHEET_F4), test = f4Test_();
+  if (q) f4Rows_().forEach((r) => {
+    if (r.name === name && reportState_(r) === "missed" && (test || !isTestF4_(r))) q.getRange(r.row, F_REPORT).setValue(F4_REPORT_FORGIVEN + " " + stamp_(new Date(), "dd.MM"));
+  });
+  f4Changed_();
   dropCache_(["people"]);
   logEvent_("F4: бан знято", "", name, "", "", why);
 }
@@ -1036,8 +1088,14 @@ function writeBans_() {
     sh.setColumnWidth(1, 220); sh.setColumnWidth(2, 150);
     sh.getRange(1, 5).setValue("Бан ставиться сам, якщо за один день відхилили " + F4_BAN_AFTER + " заявки людини (на " + F4_BAN_DAYS + " дні), або вручну: галочка «Бан 3 дні» в «Запитах» чи «Бан F4» у «Людях».");
   }
-  const ppl = people_(), list = ppl.list.concat(ppl.left).map((n) => ppl.byName[n]).filter((r) => r.f4ban)
-    .map((r) => [r.name, r.f4banUntil ? stamp_(r.f4banUntil, "dd.MM.yyyy HH:mm") : "до зняття", false]);
+  sh.getRange(1, 5).setValue("Бан ставиться сам: якщо за один день відхилили " + F4_BAN_AFTER + " заявки людини (на " + F4_BAN_DAYS + " дні) " +
+    "або якщо за дозволений F4 немає звіту (на місяць від дати F4). Вручну — галочка «Бан 3 дні» в «Запитах» чи «Бан F4» у «Людях». " +
+    "«Зняти бан» знімає обидва; за пропущений звіт у «Звіт за день» допишеться, що бан знято.").setWrap(true);
+  const ppl = people_(), rows = f4Rows_(), list = [];
+  ppl.list.concat(ppl.left).forEach((n) => {
+    const b = f4BanInfo_(n, rows);
+    if (b) list.push([n, (b.until ? stamp_(new Date(b.until), "dd.MM.yyyy HH:mm") : "до зняття") + (b.why === "report" ? " · немає звіту за F4 " + stamp_(parseDay_(b.day), "dd.MM") : ""), false]);
+  });
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 3).clearContent().removeCheckboxes();
   if (list.length) { sh.getRange(2, 1, list.length, 3).setValues(list); sh.getRange(2, 3, list.length, 1).insertCheckboxes(); }
 }
@@ -1128,6 +1186,7 @@ function reportState_(r) {
 
 // Лічильник у «Запитах» і «Календар» приватної таблиці (розклад для студентів — на сайті, f4cal_)
 function rebuildF4_() {
+  f4Changed_();
   const rows = f4Rows_().sort((a, b) => a.date - b.date || String(a.name).localeCompare(b.name, "uk"));
   const write = (sh, data, width) => {
     if (!sh) return;
@@ -1280,7 +1339,9 @@ function refreshFilter_(q) {
 }
 
 function onF4Daily() {
+  f4Changed_();
   expireBans_();
+  writeBans_();                                    // нові бани за пропущені звіти з'являються опівночі
   syncProofAccess_();
   cleanupProofs_();
   const q = f4_() && f4_().getSheetByName(SHEET_F4);
@@ -1464,6 +1525,9 @@ function setupSettingsMore_(site) {
   addRow(SET_STZ_CITY, String(PROPS.getProperty("STEZHYNA_CITY") || "lviv_27"), "Місто в «Стежині», з якого береться розклад (lviv_27, kyiv_27…)");
   addRow(SET_STZ_TOKEN, "", "🔑 Встав сюди новий токен «Стежини» (refresh-токен, без лапок). Протягом 15 хв (або одразу — stezhynaCheck) скрипт забере його у свої властивості й очистить клітинку. Сам токен у таблиці не зберігається.");
   addRow(SET_STZ_STATE, "", "Пише скрипт: коли востаннє оновлено розклад зі «Стежини» і чи все гаразд");
+  addRow(SET_F4_GAP, F4_GAP_DAYS, "Скільки днів мають минути між двома F4 однієї людини (7: F4 у вівторок → наступний з середи через тиждень). 0 — без обмеження");
+  addRow(SET_EDGE_URL, "", "Адреса Cloudflare Worker'а (https://….workers.dev) — сайт тоді відкривається миттєво. Порожньо — сайт ходить напряму в Apps Script. Як налаштувати — edge/README.md у репозиторії");
+  addRow(SET_EDGE_STATE, "", "Пише скрипт: коли востаннє надіслано знімок на швидкий сервер");
   addRow(SET_LINK_SITE, "", "Пише скрипт");
   addRow(SET_LINK_F4, "", "Пише скрипт");
   setSetting_(SET_LINK_SITE, site.getUrl());
@@ -1835,6 +1899,7 @@ function onSiteEdit(e) {
 // «F4 → Запити»: рішення змінилося — оновлюємо «По днях» і публічну таблицю
 function onF4Edit(e) {
   if (!e || !e.range) return;
+  f4Changed_();
   const sh = e.range.getSheet();
   if (sh.getName() === SHEET_F4_CAL) { calDecide_(e.range); return rebuildF4_(); }
   if (sh.getName() === SHEET_F4_BANS) {             // галочка «Зняти бан»
@@ -2177,21 +2242,134 @@ function stezhynaSync() {
 // ============================================================================
 // Веб-застосунок
 // ============================================================================
+// ============================================================================
+// Швидкий сервер (Cloudflare Worker, папка edge/ у репозиторії).
+// Apps Script відповідає 1–3 с, Worker — десятки мілісекунд. Тому Apps Script складає знімок усього, що
+// бачать люди (розділи, повідомлення, бани, сесії — коди сесій лише як SHA-256), і надсилає його Worker'у;
+// сайт читає вже з Worker'а. Запис (F4, книжки, вхід) і далі йде в Apps Script.
+// Налаштування: «Швидкий сервер: адреса» в «Налаштуваннях» + секрет EDGE_SECRET у властивостях скрипта
+// (функція edgeSecret() створить його й покаже в журналі виконання). Без адреси все працює як раніше.
+// Знімок надсилається, коли щось змінилося (тригер onEdgeTick щохвилини), і щонайменше раз на EDGE_BEAT_MIN хв.
+// ============================================================================
+const SET_EDGE_URL = "Швидкий сервер: адреса", SET_EDGE_STATE = "Швидкий сервер: стан";
+const EDGE_EVERY_MIN = 10, EDGE_BEAT_MIN = 20;
+function edgeDirty_() { try { cache_().put("edgeDirty", "1", 21600); } catch (e) {} }
+const hex_ = (bytes) => bytes.map((b) => ((b + 256) % 256).toString(16).padStart(2, "0")).join("");
+const sha_ = (s) => hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8));
+function edgeConf_() {
+  const url = String(settings_()[SET_EDGE_URL] || "").trim().replace(/\/+$/, ""), key = PROPS.getProperty("EDGE_SECRET");
+  return /^https:\/\//.test(url) && key ? { url, key } : null;
+}
+// Секрет для Worker'а: запусти один раз і встав показане значення в `npx wrangler secret put EDGE_SECRET`
+function edgeSecret() {
+  let key = PROPS.getProperty("EDGE_SECRET");
+  if (!key) { key = Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, ""); PROPS.setProperty("EDGE_SECRET", key); }
+  Logger.log("EDGE_SECRET = " + key);
+  return key;
+}
+// Усе, що Worker'у треба, щоб відповідати як ?all=1. Логіка входу й банів — та сама, що в whoBySession_/hiddenFor_.
+function edgeSnapshot_() {
+  const ppl = people_(), devs = devices_(), sessions = {}, people = {};
+  devs.rows.forEach((d) => { if (ppl.byName[d.name] && ppl.byName[d.name].ok) sessions[sha_(d.session)] = { n: d.name, d: d.dev }; });
+  // спільні розділи — один раз; ім'я й роль Worker підставляє сам
+  const all = { ok: true, name: "", role: "", hide: [] }, shared = {};
+  ["schedule", "f4cal", "members", "council", "bdays"].forEach((k) => { shared[k] = section_(k, all); });
+  const sched0 = section_("schedule", { ok: true, name: "", role: "", hide: ["F4"] });   // для тих, у кого F4 «зник»
+  ppl.list.forEach((name) => {
+    const rec = ppl.byName[name];
+    if (!rec.ok) return;
+    const nb = bansFor_(name, []);
+    const who = { ok: true, name, role: rec.role, hide: nb.filter((x) => x !== BAN_ALL) };
+    people[name] = { r: rec.role, nb, notices: noticesFor_(name), f4: who.hide.indexOf("F4") >= 0 ? HIDDEN_ : section_("f4", who) };
+  });
+  const bans = {};
+  bans_().forEach((b) => { (bans[b.k] = bans[b.k] || []).indexOf(b.what) < 0 && bans[b.k].push(b.what); });
+  return { v: Date.now(), gate: gateOn_(), maint: maint_(), notices: noticesFor_(""), members: MEMBER_SECTIONS, all: BAN_ALL, books: "Бібліотека",
+           labels: SEC_LABEL, f4test: f4Test_(), sessions, people, bans, shared, schedNoF4: sched0 };
+}
+function edgePush_(force) {
+  const conf = edgeConf_();
+  if (!conf) return "off";
+  const snap = edgeSnapshot_(), body = JSON.stringify(snap);
+  const hash = sha_(JSON.stringify(Object.assign({}, snap, { v: 0 })));
+  const at = Number(PROPS.getProperty("edgeAt") || 0);
+  if (!force && hash === PROPS.getProperty("edgeHash") && Date.now() - at < EDGE_BEAT_MIN * 60000) return "same";
+  const r = UrlFetchApp.fetch(conf.url + "/snapshot", { method: "post", contentType: "application/json", payload: body,
+                                                       headers: { Authorization: "Bearer " + conf.key }, muteHttpExceptions: true });
+  const ok = r.getResponseCode() === 200;
+  if (ok) { PROPS.setProperty("edgeHash", hash); PROPS.setProperty("edgeAt", String(Date.now())); }
+  try { setSetting_(SET_EDGE_STATE, (ok ? "✅ " : "❌ ") + stamp_(new Date()) + (ok ? " · " + Math.round(body.length / 1024) + " КБ" : " · " + r.getResponseCode() + " " + String(r.getContentText()).slice(0, 120))); } catch (e) {}
+  return ok ? "sent" : "error";
+}
+// Щохвилини: якщо щось змінилося (edgeDirty_) або давно не надсилали — новий знімок
+function onEdgeTick() {
+  if (!edgeConf_()) return;
+  const dirty = (() => { try { return cache_().get("edgeDirty"); } catch (e) { return "1"; } })();
+  const age = Date.now() - Number(PROPS.getProperty("edgeLook") || 0);
+  if (!dirty && age < EDGE_EVERY_MIN * 60000) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  try {
+    try { cache_().removeAll(["edgeDirty"]); } catch (e) {}
+    PROPS.setProperty("edgeLook", String(Date.now()));
+    edgePush_(false);
+  } finally { lock.releaseLock(); }
+}
+
 function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 const whoJson_ = (who) => (who && who.ok ? { who: "ok", name: who.name, role: who.role } : { who: "none" });
 
+// Розділи «лише для своїх». Кожен — функція (who) → відповідь, як у окремого запиту (?schedule=1 тощо).
+// Їх же віддає один запит ?all=1 (core.js: усе за раз, сторінки беруть із кешу браузера)
+// і знімок для швидкого сервера (edgeSnapshot_).
+const NEED_LOGIN_ = { ok: false, auth: false, error: "Спершу підтверди, хто ти" };
+const SEC_LABEL = { schedule: "Розклад", f4cal: "F4", f4: "F4", members: "Учасники", council: "Самоврядування", bdays: "Дні народження" };
+function secSchedule_(who) {
+  const sc = schedule_(), f4 = {};
+  if (!isHidden_(who, "F4")) {                       // хто на F4 (лише дозволені) — з тієї ж таблиці, що й «Розклад F4»
+    const fc = f4cal_();
+    Object.keys(fc.days).forEach((k) => { if (k >= sc.from && k <= sc.to) { const y = fc.days[k].filter((x) => x.s === "yes").map((x) => x.n); if (y.length) f4[k] = y; } });
+  }
+  return Object.assign({ ok: true, name: who.name, f4 }, sc);
+}
+const secF4cal_ = (who) => Object.assign({ ok: true, name: who.name }, f4cal_());
+function secMembers_(who) {
+  const ppl = people_(), heads = [], mentors = [], students = [];
+  ppl.list.forEach((n) => {
+    if (n === TEST_ACCOUNT) return;
+    const r = ppl.byName[n].role;
+    (r === ROLE_HEAD ? heads : r === ROLE_MENTOR ? mentors : students).push(n);
+  });
+  return { ok: true, name: who.name, role: who.role, heads, mentors, students, left: ppl.left };
+}
+const secCouncil_ = (who) => ({ ok: true, name: who.name, rows: council_(), depts: depts_(), leads: D_LEADS, member: D_MEMBER });
+const secBdays_ = () => ({ ok: true, people: bdays_() });
+function secF4_(who) {
+  const test = f4Test_(), allowed = f4Allowed_(who.role, test);
+  return { ok: true, test, allowed, name: who.name, role: who.role, mine: allowed ? myF4_(who.name) : [], reasons: allowed ? f4Reasons_() : [],
+           ban: f4BanInfo_(who.name), closed: allowed ? f4Closed_() : [], last: dayKey_(f4LastDay_()), gap: f4Gap_() };
+}
+const SECTIONS_ = { schedule: secSchedule_, f4cal: secF4cal_, members: secMembers_, council: secCouncil_, bdays: secBdays_, f4: secF4_ };
+// Відповідь розділу з перевірками входу й «зникання»
+function section_(key, who) {
+  if (!who || !who.ok) return key === "f4" ? Object.assign({ test: f4Test_() }, NEED_LOGIN_) : NEED_LOGIN_;
+  if (isHidden_(who, SEC_LABEL[key])) return HIDDEN_;
+  try { return SECTIONS_[key](who); } catch (err) { return { ok: false, error: "Помилка: " + err.message }; }
+}
+
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  if (p.check) {
+  if (p.check || p.all) {
     const dev = cleanDev_(p.device), b = blockOf_(dev);
     const res = { ok: true, block: b === BLOCK_SITE ? "site" : b ? "books" : "", gate: gateOn_(), who: "" };
     res.notices = noticesFor_("");
     res.maint = maint_();
     res.hide = hiddenFor_(null, dev);                           // { "Розділ": "текст" } — що зараз на тех роботах                  // для гостей — лише «Усім (і гостям)»; нижче замінимо, якщо людина впізнана
+    let who = null;
     if (cleanToken_(p.token)) {
-      const who = whoBySession_(p.token, dev, p.type, p.ua);
+      who = whoBySession_(p.token, dev, p.type, p.ua);
       if (who && who.block === BLOCK_SITE) { res.block = "site"; res.who = "blocked"; return json_(res); }   // вхід не скидаємо — після розблокування все запрацює
       Object.assign(res, whoJson_(who));
       if (who && who.newToken) res.newToken = who.newToken;
@@ -2199,6 +2377,11 @@ function doGet(e) {
       res.hide = hiddenFor_(who, dev);             // які розділи «зникають» (бани; гостям — ще й розділи лише для своїх)
       res.sched = res.hide.indexOf("Розклад") < 0; // для старого core.js
       if (who && who.ok && p.page) presence_(who.name, String(p.page).slice(0, 80), String(p.ua || "").slice(0, 40), false);
+    }
+    if (p.all) {                                   // усе одним запитом: сторінки показують це з кешу браузера
+      res.data = {};
+      Object.keys(SECTIONS_).forEach((k) => { res.data[k] = section_(k, who); });
+      res.v = Date.now();
     }
     return json_(res);
   }
@@ -2211,55 +2394,9 @@ function doGet(e) {
     if (status === ACC_DONE) return json_({ ok: true, status: "ok", name: String(row[2]).trim(), token: String(row[8]).trim() });
     return json_({ ok: true, status: status === ACC_REJ ? "rejected" : "pending" });
   }
-  if (p.birthdays) {                                 // дні народження — лише для своїх
-    const who = whoBySession_(p.token);
-    if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
-    if (isHidden_(who, "Дні народження")) return json_(HIDDEN_);
-    return json_({ ok: true, people: bdays_() });
-  }
-  if (p.council) {                                   // «Склад самоврядування» і зала Ради осередку — лише для своїх
-    const who = whoBySession_(p.token);
-    if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
-    if (isHidden_(who, "Самоврядування")) return json_(HIDDEN_);
-    return json_({ ok: true, name: who.name, rows: council_(), depts: depts_(), leads: D_LEADS, member: D_MEMBER });
-  }
-  if (p.members) {                                   // «Учасники УАЛ» — лише для своїх
-    const who = whoBySession_(p.token);
-    if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
-    if (isHidden_(who, "Учасники")) return json_(HIDDEN_);
-    const ppl = people_(), heads = [], mentors = [], students = [];
-    ppl.list.forEach((n) => {
-      if (n === TEST_ACCOUNT) return;
-      const r = ppl.byName[n].role;
-      (r === ROLE_HEAD ? heads : r === ROLE_MENTOR ? mentors : students).push(n);
-    });
-    return json_({ ok: true, name: who.name, role: who.role, heads, mentors, students, left: ppl.left });
-  }
-  if (p.schedule) {                                  // «Розклад» (аркуш «Розклад», живиться зі «Стежини») — лише для своїх і не зі списку «без доступу»
-    const who = whoBySession_(p.token);
-    if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
-    if (isHidden_(who, "Розклад")) return json_(HIDDEN_);   // для цих людей розкладу «немає»
-    const sc = schedule_(), f4 = {};
-    if (!isHidden_(who, "F4")) {                       // хто на F4 (лише дозволені) — з тієї ж таблиці, що й «Розклад F4»
-      const fc = f4cal_();
-      Object.keys(fc.days).forEach((k) => { if (k >= sc.from && k <= sc.to) { const y = fc.days[k].filter((x) => x.s === "yes").map((x) => x.n); if (y.length) f4[k] = y; } });
-    }
-    return json_(Object.assign({ ok: true, name: who.name, f4 }, sc));
-  }
-  if (p.f4cal) {                                     // «Розклад F4»: хто коли на F4 (без причин) — лише для своїх
-    const who = whoBySession_(p.token);
-    if (!who || !who.ok) return json_({ ok: false, auth: false, error: "Спершу підтверди, хто ти" });
-    if (isHidden_(who, "F4")) return json_(HIDDEN_);
-    return json_(Object.assign({ ok: true, name: who.name }, f4cal_()));
-  }
-  if (p.f4) {
-    const test = f4Test_(), who = whoBySession_(p.token);
-    if (!who || !who.ok) return json_({ ok: false, auth: false, test, error: "Спершу підтверди, хто ти" });
-    if (isHidden_(who, "F4")) return json_(HIDDEN_);
-    const allowed = f4Allowed_(who.role, test);
-    return json_({ ok: true, test, allowed, name: who.name, role: who.role, mine: allowed ? myF4_(who.name) : [], reasons: allowed ? f4Reasons_() : [],
-                   ban: f4BanInfo_(who.name), closed: allowed ? f4Closed_() : [], last: dayKey_(f4LastDay_()) });
-  }
+  // окремі розділи (старі сторінки й запасний шлях)
+  const one = { birthdays: "bdays", council: "council", members: "members", schedule: "schedule", f4cal: "f4cal", f4: "f4" };
+  for (const q in one) if (p[q]) return json_(section_(one[q], whoBySession_(p.token)));
   // Імена (хто взяв книжку, список людей) — лише тим, хто ввійшов; гостям — тільки «вільна / на руках»
   const viewer = cleanToken_(p.token) ? whoBySession_(p.token) : null, member = !!(viewer && viewer.ok);
   const loans = loans_(), shown = {};
@@ -2273,6 +2410,8 @@ function doPost(e) {
   const dev = cleanDev_(d.device);
   const ua = String(d.ua || "").slice(0, 60);
   const type = typeOf_(d);
+  // запис у F4 — завжди за свіжими рядками таблиці, не з кешу
+  if (/^f4/.test(String(d.action))) { delete memo_.f4rows; try { cache_().removeAll(["f4rows"]); } catch (e) {} }
 
   // Перегляд сторінки — просто записуємо в логи
   if (d.action === "view") {
@@ -2308,6 +2447,7 @@ function doPost(e) {
       if (r.proof.length >= PROOF_MAX_FILES) return json_({ ok: false, error: "Можна додати не більше " + PROOF_MAX_FILES + " файлів", mine: myF4_(who.name) });
       const file = proofFolder_().createFile(Utilities.newBlob(bytes, mime, orig)).setName(stamp_(r.date, "yyyy-MM-dd") + " · " + who.name + " · " + orig);
       addLinkLine_(f4_().getSheetByName(SHEET_F4).getRange(r.row, F_PROOF), "📎 " + orig, file.getUrl());
+      f4Changed_();
     } finally { lock.releaseLock(); }
     syncProofAccess_();
     logEvent_("F4: файл", stamp_(r.date, "dd.MM.yyyy"), who.name, dev, type, orig + " · " + Math.round(bytes.length / 1024) + " КБ");
@@ -2333,6 +2473,7 @@ function doPost(e) {
       if (!(i >= 0 && i < items.length)) return json_({ ok: false, error: "Файл не знайдено — можливо, його вже прибрали", mine: myF4_(who.name) });
       gone = items.splice(i, 1)[0];
       writeLinkLines_(cell, items);
+      f4Changed_();
     } finally { lock.releaseLock(); }
     const fid = fileIdOf_(gone.url);
     if (fid) { try { DriveApp.getFileById(fid).setTrashed(true); } catch (e) {} }
@@ -2441,8 +2582,15 @@ function doPost(e) {
         if (text.length < 5) return json_({ ok: false, error: "Напиши причину трохи докладніше" });
         reason = list.length ? F4_OTHER + ": " + text : text;
       }
-      if (f4Rows_().some((r) => r.name === who.name && dayKey_(r.date) === dayKey_(day) && r.status !== F4_NO && r.status !== F4_CANCEL)) {
+      const all = f4Rows_();
+      if (all.some((r) => r.name === who.name && dayKey_(r.date) === dayKey_(day) && r.status !== F4_NO && r.status !== F4_CANCEL)) {
         return json_({ ok: false, error: "На цей день у тебе вже є заявка", mine: myF4_(who.name) });
+      }
+      const near = f4Near_(who.name, key, all);
+      if (near) {
+        const nd = parseDay_(near.day), g = f4Gap_(), after = new Date(nd.getTime() + (g + 1) * 864e5), before = new Date(nd.getTime() - (g + 1) * 864e5);
+        return json_({ ok: false, mine: myF4_(who.name), error: "Між F4 має минути щонайменше " + f4Gap_() + " днів: у тебе вже є F4 на " + stamp_(nd, "dd.MM") + " (" + ["нд", "пн", "вт", "ср", "чт", "пт", "сб"][nd.getDay()] + ")" +
+          (near.status === F4_WAIT ? " (на розгляді)" : "") + ". Можна до " + stamp_(before, "dd.MM") + " або з " + stamp_(after, "dd.MM") + "." });
       }
       const q = f4_().getSheetByName(SHEET_F4), at = f4FreeRow_(q);
       q.getRange(at, 1, 1, F_REPORT_AT).setValues([[newToken_(), new Date(), who.name, day, safe_(reason), F4_WAIT, test || who.name === TEST_ACCOUNT ? "ТЕСТ" : "", "", "", ""]]);
@@ -2480,6 +2628,7 @@ function doPost(e) {
       const text = String(d.report || "").trim().slice(0, 3000);
       if (text.length < 10) return json_({ ok: false, error: "Напиши звіт трохи докладніше" });
       f4_().getSheetByName(SHEET_F4).getRange(r.row, F_REPORT, 1, 2).setValues([[safe_(text), new Date()]]);
+      f4Changed_();
       logEvent_(r.report ? "F4: звіт оновлено" : "F4: звіт", stamp_(r.date, "dd.MM.yyyy"), who.name, dev, type, "");
       return json_({ ok: true, mine: myF4_(who.name) });
     }

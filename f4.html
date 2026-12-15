@@ -47,10 +47,10 @@
         <h3>📋 Правила подання на F4</h3>
         <ul>
           <li>Заявку подають <b>не пізніше початку чекауту</b>, що передує запланованому дню.</li>
-          <li>Наприкінці дня треба <b>написати звіт</b> за результатами дня й подати його (тут, під дозволеною заявкою).</li>
+          <li>Наприкінці дня треба <b>написати звіт</b> за результатами дня й подати його (тут, під дозволеною заявкою) — до 23:59 наступного дня. <b>Без звіту F4 закривається на місяць</b> від дати того F4.</li>
           <li>Не обов'язково весь день робити щось корисне. Це нормально — частину дня прогулятися, видихнути й набратися сил, щоб далі вчитися.</li>
           <li>Одночасно (в один день) у F4 можуть бути <b>щонайбільше 4 студенти</b>.</li>
-          <li>Один студент може бути у F4 <b>не частіше 1 разу на тиждень</b>.</li>
+          <li>Один студент може бути у F4 <b>не частіше 1 разу на тиждень</b>: між двома F4 — щонайменше 7 днів (F4 у вівторок → наступний з середи через тиждень).</li>
           <li>Під час F4 студент має право відвідувати Програму.</li>
           <li>Ментори й керівник мають право заборонити окремим студентам участь у F4 або додати студента у F4 позачергово.</li>
         </ul>
@@ -64,7 +64,7 @@
     </section>
   </div>
 </main>
-<script src="assets/core.js?v=20261210"></script>
+<script src="assets/core.js?v=20261215"></script>
 <script src="assets/library.js?v=20261178"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -81,8 +81,12 @@ $("date").min = iso(tomorrow);
 const lastDay = () => { const y = today.getMonth() > 6 || (today.getMonth() === 6 && today.getDate() > 1) ? today.getFullYear() + 1 : today.getFullYear(); return `${y}-07-01`; };
 $("date").max = lastDay();
 // Заборонені дні (аркуш «Заборонені дні» в таблиці F4): важливі події, коли F4 брати не можна
-let CLOSED = [], MINE = [];
-const closedOn = (key) => CLOSED.find((x) => x.from <= key && key <= x.to);
+let CLOSED = [], MINE = [], GAP = 7;
+// Між двома F4 — щонайменше GAP днів (сервер перевіряє те саме): F4 у вівторок → наступний з середи через тиждень
+const dnum = (k) => Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 864e5;
+const gapOn = (key) => GAP > 0 && MINE.find((r) => (r.status === "Дозволено" || r.status === "На розгляді") && r.date !== key && Math.abs(dnum(r.date) - dnum(key)) <= GAP);
+const gapWhy = (g) => `Між F4 — щонайменше ${GAP} днів: у тебе F4 на ${short(g.date)}`;
+const closedOn = (key) => CLOSED.find((x) => x.from <= key && key <= x.to) || (gapOn(key) && { why: gapWhy(gapOn(key)), gap: true });
 const span = (x) => (x.from === x.to ? short(x.from) : `${short(x.from)} – ${short(x.to)}`);
 // Календар вибору дня (замість стандартного): заборонені дні, твої заявки, сьогодні.
 // Вибране значення — у прихованому #date ("yyyy-MM-dd"), решта форми працює з ним.
@@ -112,7 +116,7 @@ function dpRender(focusKey) {
     </div>
     <div class="dp-wd" aria-hidden="true">${WD_UA.map((w, i) => `<span${i >= 5 ? ' class="we"' : ""}>${w}</span>`).join("")}</div>
     <div class="dp-grid">${cells}</div>
-    <div class="dp-legend"><span><i class="lg-today"></i>сьогодні</span>${CLOSED.length ? `<span><i class="lg-closed"></i>F4 не можна</span>` : ""}${MINE.some((r) => mineOn(r.date)) ? `<span><i class="lg-mine"></i>твоя заявка</span>` : ""}</div>`;
+    <div class="dp-legend"><span><i class="lg-today"></i>сьогодні</span>${CLOSED.length || MINE.some((r) => mineOn(r.date)) ? `<span><i class="lg-closed"></i>F4 не можна</span>` : ""}${MINE.some((r) => mineOn(r.date)) ? `<span><i class="lg-mine"></i>твоя заявка</span>` : ""}</div>`;
   // з клавіатури: Tab потрапляє на один день (вибраний, сьогодні або перший доступний), далі — стрілки
   const tab = box.querySelector(`[data-k="${focusKey}"]:not(:disabled)`) || box.querySelector(".dp-day.sel:not(:disabled)") || box.querySelector(".dp-day.today:not(:disabled)") || box.querySelector(`[data-k="${first}"]`);
   if (tab) { tab.tabIndex = 0; if (focusKey) tab.focus(); }
@@ -129,7 +133,7 @@ $("dp").addEventListener("click", (e) => {
   const c = closedOn(b.dataset.k);
   if (c) {                                            // заборонений день не обираємо — лише пояснюємо чому
     const w = $("closed-warn"); w.hidden = false;
-    w.textContent = `🚫 ${short(b.dataset.k)} F4 брати не можна${c.why ? ": " + c.why : ""}. Обери інший день.`;
+    w.textContent = c.gap ? `🚫 ${c.why}. Обери інший день.` : `🚫 ${short(b.dataset.k)} F4 брати не можна${c.why ? ": " + c.why : ""}. Обери інший день.`;
     b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake");
     return;
   }
@@ -152,7 +156,7 @@ function checkDate(focusKey) {
   $("day").textContent = v ? nice(v) : "";
   const w = $("closed-warn");
   w.hidden = !(c || late);
-  w.textContent = c ? `🚫 На цей день F4 брати не можна${c.why ? ": " + c.why : ""}.` : late ? `F4 можна подати щонайпізніше на ${short($("date").max)}.` : "";
+  w.textContent = c ? (c.gap ? `🚫 ${c.why}.` : `🚫 На цей день F4 брати не можна${c.why ? ": " + c.why : ""}.`) : late ? `F4 можна подати щонайпізніше на ${short($("date").max)}.` : "";
   $("send").disabled = !!$("ban") || !!c || !!late;
   dpRender(typeof focusKey === "string" ? focusKey : undefined);
 }
@@ -338,8 +342,10 @@ $("mine").addEventListener("submit", async (e) => {
 });
 async function post(body) {
   try {
-    return await (await fetch(UAL_API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    const r = await (await fetch(UAL_API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ ...body, token: UAL.token, device: UAL.device, ua: UAL.ua, type: UAL.type }) })).json();
+    if (r && Array.isArray(r.mine)) UAL.putData("f4", "ban" in r ? { mine: r.mine, ban: r.ban } : { mine: r.mine });   // інші сторінки й наступний візит бачать свіже
+    return r;
   } catch (err) { return { ok: false, error: "Не вдалося надіслати. Перевір інтернет і спробуй ще раз." }; }
 }
 
@@ -350,6 +356,7 @@ function openForm(r) {
     + `Подаєш як <b>${esc(r.name || UAL.me || "студент")}</b>${r.role === "Адмін" ? " (адмін)" : r.role === "Ментор" ? " (ментор)" : r.role === "Керівник осередку" ? " (керівник)" : ""} · <a href="vhid?next=f4">не ти?</a>`;
   setReasons(r.reasons);
   renderMine(r.mine);
+  if (typeof r.gap === "number") GAP = r.gap;
   showBan(r.ban);
   setClosed(r.closed, r.last);
 }
@@ -359,20 +366,29 @@ function showBan(ban) {
   $("ban")?.remove();
   $("send").disabled = !!ban;
   if (!ban) return;
+  const why = ban.why === "report" ? `Немає звіту за F4 ${short(ban.day)}: без звіту F4 закривається на місяць від дати того F4.`
+    : `Так буває, якщо за один день відхилили 3 твої заявки, або за рішенням менторів.`;
   $("who").insertAdjacentHTML("afterend", `<div class="warn-box" id="ban">⛔ Подавати F4 тобі тимчасово заборонено${ban.untilText ? ` — до <b>${esc(ban.untilText)}</b>` : ""}.
-    Так буває, якщо за один день відхилили 3 твої заявки, або за рішенням менторів. Звіти за вже дозволені дні писати можна.</div>`);
+    ${why} Звіти за вже дозволені дні писати можна.</div>`);
 }
 
-async function load() {
-  let r;
-  try { r = await (await fetch(UAL_API_URL + "?f4=1&token=" + encodeURIComponent(UAL.token) + "&t=" + Date.now())).json(); }
-  catch (e) { r = null; }
-  if (!r) return showGate(`<p class="detail-note">Не вдалося зв'язатися з сервером. Онови сторінку трохи пізніше.</p>`, true);
-  if (r.auth === false) { if (UAL.token) UAL.clearIdentity(); return needLogin(r.test !== false); }
-  if (!r.ok) return showGate(`<p class="detail-note">${esc(r.error || "Помилка")}</p>`, true);
-  if (r.allowed === false) return devView();
-  if (r.allowed === undefined && r.role !== "Адмін") return devView();     // старий скрипт ще не оновлено — F4 закрито
-  openForm(r);
+// Дані — одразу з браузера (UAL.data); свіжі з сервера оновлюють список заявок, бан і заборонені дні,
+// але не чіпають форму, яку людина саме заповнює
+let OPENED = false;
+function load() {
+  UAL.data("f4", (r) => {
+    if (!r) return showGate(`<p class="detail-note">Не вдалося зв'язатися з сервером. Онови сторінку трохи пізніше.</p>`, true);
+    if (r.auth === false) { if (UAL.token) UAL.clearIdentity(); return needLogin(r.test !== false); }
+    if (!r.ok) return showGate(`<p class="detail-note">${esc(r.error || "Помилка")}</p>`, true);
+    if (r.allowed === false) return devView();
+    if (r.allowed === undefined && r.role !== "Адмін") return devView();     // старий скрипт ще не оновлено — F4 закрито
+    if (!OPENED || $("form").hidden) { OPENED = true; return openForm(r); }
+    if (typeof r.gap === "number") GAP = r.gap;
+    renderMine(r.mine);
+    showBan(r.ban);
+    setClosed(r.closed, r.last);
+    if (!$("rtype").value) setReasons(r.reasons);
+  });
 }
 
 $("form").addEventListener("submit", async (e) => {

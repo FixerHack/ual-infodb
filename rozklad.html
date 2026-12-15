@@ -25,7 +25,7 @@
   </div>
 </main>
 <script src="assets/timeline-data.js?v=20261201"></script>
-<script src="assets/core.js?v=20261210"></script>
+<script src="assets/core.js?v=20261215"></script>
 <script>
 const out = document.getElementById("out");
 const LOCAL = /^(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)$/.test(location.hostname);
@@ -230,21 +230,24 @@ function demo() {
   out.insertAdjacentHTML("beforebegin", `<div class="warn-box" style="margin-bottom:16px">🧪 Локальний перегляд: вигаданий розклад. На сайті тут буде справжній зі «Стежини», і лише для тих, хто ввійшов.</div>`);
 }
 
-async function load() {
+// Дані — одразу з браузера (UAL.data), свіжі з сервера підтягуються самі й перемальовують сторінку
+let FIRST = true;
+function load() {
   if (LOCAL && !UAL.token) return demo();
   if (!UAL.token) return notFound();
-  let r;
-  try { r = await (await fetch(UAL_API_URL + "?schedule=1&token=" + encodeURIComponent(UAL.token) + "&t=" + Date.now())).json(); }
-  catch (e) { out.innerHTML = `<div class="warn-box">⚠️ Не вдалося зв'язатися з сервером. Онови сторінку.</div>`; return; }
-  if (r.auth === false) { UAL.clearIdentity(); return notFound(); }
-  if (r.hidden) return notFound();
-  if (!r.ok || !r.days) {
-    out.innerHTML = `<div class="card"><h3>🛠 Розклад тимчасово недоступний</h3><p>${esc(r.error || "Зайди трохи пізніше.")}</p>
-      <p><a class="sk-link" href="https://stezhyna.ual.ua/schedule" target="_blank" rel="noopener">Відкрити розклад у «Стежині» →</a></p></div>`;
-    return;
-  }
-  D = r; SEL = D.today;
-  render();
+  UAL.data("schedule", (r) => {
+    if (!r) { out.innerHTML = `<div class="warn-box">⚠️ Не вдалося зв'язатися з сервером. Онови сторінку.</div>`; return; }
+    if (r.auth === false) { UAL.clearIdentity(); return notFound(); }
+    if (r.hidden) return notFound();
+    if (!r.ok || !r.days) {
+      out.innerHTML = `<div class="card"><h3>🛠 Розклад тимчасово недоступний</h3><p>${esc(r.error || "Зайди трохи пізніше.")}</p>
+        <p><a class="sk-link" href="https://stezhyna.ual.ua/schedule" target="_blank" rel="noopener">Відкрити розклад у «Стежині» →</a></p></div>`;
+      return;
+    }
+    D = r; if (FIRST || !SEL || !D.days[SEL]) SEL = D.today;
+    render();
+    FIRST = false;
+  });
 }
 load();
 </script>
