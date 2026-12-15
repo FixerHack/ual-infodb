@@ -2,7 +2,6 @@ name = "ual-edge"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
-preview_urls = false
 
 [vars]
 # Apps Script сайту (та сама адреса, що в assets/core.js → UAL_API_URL)
