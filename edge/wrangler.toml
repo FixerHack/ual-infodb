@@ -1,6 +1,8 @@
 name = "ual-edge"
 main = "worker.js"
 compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
 
 [vars]
 # Apps Script сайту (та сама адреса, що в assets/core.js → UAL_API_URL)
@@ -11,4 +13,4 @@ ALLOWED_ORIGINS = "https://fixerhack.github.io,http://localhost:8765"
 # Сховище знімка. id з'явиться після `npx wrangler kv namespace create SNAP` — встав його сюди.
 [[kv_namespaces]]
 binding = "SNAP"
-id = "ВСТАВ_ID_СЮДИ"
+id = "c7c0193be86443b3a78417e6081582b7"

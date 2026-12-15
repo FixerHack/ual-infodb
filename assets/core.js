@@ -8,7 +8,7 @@ function esc(s) {
 const UAL_API_URL = "https://script.google.com/macros/s/AKfycbzsEvrB_eoq8d1ABNl3M9M3WNXznP-2vhiNuFHJfIkXLa4m-QPLrCqORxDKFRwOMYE/exec";
 // Швидкий сервер (Cloudflare Worker, папка edge/): віддає те саме, що Apps Script, за десятки мілісекунд.
 // Порожньо — сайт ходить напряму в Apps Script. Якщо Worker не відповів — теж Apps Script.
-const UAL_EDGE_URL = "";
+const UAL_EDGE_URL = "https://ual-edge.ual-lviv.workers.dev";
 // з'єднання з серверами — наперед, поки вантажиться сторінка
 [UAL_EDGE_URL, "https://script.google.com", "https://script.googleusercontent.com"].filter(Boolean).forEach((h) => {
   try { const l = document.createElement("link"); l.rel = "preconnect"; l.href = h; l.crossOrigin = ""; document.head.appendChild(l); } catch (e) {}
