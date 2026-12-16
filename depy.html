@@ -20,16 +20,16 @@
     <section class="hero">
       <span class="eyebrow">Лише для студентів і менторів</span>
       <h1>Склад <span>департаментів</span></h1>
-      <p class="lead">Хто які ролі виконує в кожному департаменті, хто в активному складі й де ще вакансії — окремо для кожної з трьох каденцій.</p>
+      <p class="lead">Хто менторить, хто очолює й хто працює в кожному департаменті — окремо для кожної з трьох каденцій.</p>
     </section>
     <div id="out"><div class="card"><div class="skeleton"></div></div></div>
   </div>
 </main>
 <script src="assets/core.js?v=20261216"></script>
-<script src="assets/samovr.js?v=20261195"></script>
+<script src="assets/samovr.js?v=20261216"></script>
 <script>
 const out = document.getElementById("out");
-const { CAD, DEPTS, MENTORS, MEMBER } = SV;
+const { CAD, DEPTS, MENTOR, MEMBER } = SV;
 let LEADS = SV.LEADS, ROWS = [], ME = "", CUR = 0, LIVE = 0;
 
 const COLORS = ["#5b8def", "#e07a5f", "#4fb8a8", "#8b86d9", "#d8a24a", "#f08da0", "#6c6fe0", "#3fa36b"];
@@ -43,15 +43,14 @@ function gate(msg) {
     <a class="btn" href="vhid?next=depy">Підтвердити, хто я →</a></div>`;
 }
 
-// департамент → { roles: [{role, names, lead}], members: [names] } для каденції i (порядок ролей — як в аркуші)
+// департамент → { mentor: [names], lead: {role, names}, members: [names] } для каденції i
 function pick(i) {
   const by = {};
   ROWS.forEach((r) => {
-    const d = by[r.dept] || (by[r.dept] = { roles: [], members: [] }), names = r.c[i] || [];
-    if (r.role === MEMBER) { d.members.push(...names); return; }
-    const was = d.roles.find((x) => x.role === r.role);
-    if (was) was.names.push(...names.filter((n) => was.names.indexOf(n) < 0));
-    else d.roles.push({ role: r.role, names: names.slice(), lead: LEADS.indexOf(r.role) > -1 });
+    const d = by[r.dept] || (by[r.dept] = { mentor: [], lead: { role: "Голова департаменту", names: [] }, members: [] }), names = r.c[i] || [];
+    if (r.role === MENTOR) d.mentor.push(...names);
+    else if (LEADS.indexOf(r.role) > -1) { d.lead.role = r.role; d.lead.names.push(...names); }
+    else d.members.push(...names);
   });
   return by;
 }
@@ -67,30 +66,27 @@ function render() {
     return;
   }
   const names = Object.keys(DEPTS).concat(Object.keys(by)).filter((k, i, a) => a.indexOf(k) === i);
-  let people = new Set(), roles = 0, taken = 0, mine = [];
+  let people = new Set(), heads = 0, workers = 0, mine = [];
   const cards = names.map((d) => {
-    const info = DEPTS[d] || ["🧩", "", "", {}], g = by[d] || { roles: [], members: [] };
-    const desc = info[3] || {};
-    // ролі з документів, яких немає в аркуші, теж показуємо — як вакантні
-    Object.keys(desc).forEach((r) => { if (!g.roles.some((x) => x.role === r)) g.roles.push({ role: r, names: [], lead: LEADS.indexOf(r) > -1 }); });
-    g.roles.sort((a, b) => (b.lead - a.lead));
-    const busy = g.roles.filter((x) => x.names.length).length;
-    roles += g.roles.length; taken += busy;
-    g.roles.forEach((x) => x.names.forEach((n) => { people.add(n); if (n === ME) mine.push(x.role + " · " + d); }));
-    g.members.forEach((n) => { people.add(n); if (n === ME) mine.push("активний склад · " + d); });
-    const crew = new Set(g.roles.flatMap((x) => x.names).concat(g.members)).size;
-    const roleRows = g.roles.map((x) => `
-      <div class="dp-role${x.lead ? " lead" : ""}${x.names.length ? "" : " vac"}">
-        <div class="dp-rt"><b>${esc(x.role)}</b>${desc[x.role] ? `<span>${esc(desc[x.role])}</span>` : ""}</div>
-        <div class="sk-names">${x.names.length ? x.names.map(chip).join("") : `<span class="dp-free">вакантно</span>`}</div>
-      </div>`).join("");
+    const info = DEPTS[d] || ["🧩", "", ""], g = by[d] || { mentor: [], lead: { role: "Голова департаменту", names: [] }, members: [] };
+    const lead = g.lead.role === "Менеджер/ка департаменту" ? "Менеджер/ка" : "Голова";
+    if (g.lead.names.length) heads++;
+    workers += g.members.length;
+    g.lead.names.concat(g.members).forEach((n) => people.add(n));
+    g.lead.names.forEach((n) => { if (n === ME) mine.push(lead + " · " + d); });
+    g.members.forEach((n) => { if (n === ME) mine.push("працівник · " + d); });
+    g.mentor.forEach((n) => { if (n === ME) mine.push("ментор · " + d); });
+    const crew = new Set(g.lead.names.concat(g.members)).size;
     return `<article class="card dp-card" id="${info[1] || ""}">
-      <div class="sk-group-h"><span class="sk-ico">${info[0]}</span><h3>${esc(d)}</h3><span class="sk-count" title="Людей у департаменті">${crew} 👤</span></div>
+      <div class="sk-group-h"><span class="sk-ico">${info[0]}</span><h3>${esc(d)}</h3><span class="sk-count" title="Студентів у департаменті">${crew} 👤</span></div>
       ${info[2] ? `<p class="dp-about">${esc(info[2])}</p>` : ""}
-      ${MENTORS[d] ? `<p class="dp-mentor">Ментор: <b>${esc(MENTORS[d])}</b></p>` : ""}
-      <div class="dp-meter" title="Зайнято ролей"><i style="--p:${g.roles.length ? Math.round(busy / g.roles.length * 100) : 0}%"></i><span>Ролі: ${busy} з ${g.roles.length}</span></div>
-      <div class="dp-roles">${roleRows}</div>
-      <div class="sk-role">Активний склад${g.members.length ? " · " + g.members.length : ""}</div>
+      <div class="dp-roles">
+        <div class="dp-role${g.mentor.length ? "" : " vac"}"><div class="dp-rt"><b>Ментор</b></div>
+          <div class="sk-names">${g.mentor.length ? g.mentor.map(chip).join("") : `<span class="dp-free">ще не вписано</span>`}</div></div>
+        <div class="dp-role lead${g.lead.names.length ? "" : " vac"}"><div class="dp-rt"><b>${lead}</b></div>
+          <div class="sk-names">${g.lead.names.length ? g.lead.names.map(chip).join("") : `<span class="dp-free">вакантно</span>`}</div></div>
+      </div>
+      <div class="sk-role">Працівники${g.members.length ? " · " + g.members.length : ""}</div>
       <div class="sk-names">${g.members.length ? g.members.map(chip).join("") : `<span class="sk-vac">поки нікого</span>`}</div>
       ${info[1] ? `<a class="sk-link" href="departamenty#${info[1]}">Що робить департамент і його KPI →</a>` : ""}
     </article>`;
@@ -98,12 +94,12 @@ function render() {
   const me = mine.length ? `<div class="card dp-me"><span class="tag">Ти в департаментах</span><p>${mine.map(esc).join("<br>")}</p></div>` : "";
   out.innerHTML = tabs + `
     <div class="dp-stats">
-      <div class="card"><b>${people.size}</b><span>людей у департаментах</span></div>
-      <div class="card"><b>${taken}<small> / ${roles}</small></b><span>ролей зайнято</span></div>
-      <div class="card"><b>${roles - taken}</b><span>вакантних ролей</span></div>
+      <div class="card"><b>${people.size}</b><span>студентів у департаментах</span></div>
+      <div class="card"><b>${heads}<small> / ${names.length}</small></b><span>департаментів з головою</span></div>
+      <div class="card"><b>${workers}</b><span>працівників</span></div>
     </div>${me}
     <div class="dpt-grid">${cards}</div>
-    <p class="sk-more"><a href="sklad">Зала Ради осередку й капітани →</a></p>`;
+    <p class="sk-more"><a href="sklad">Зала Ради осередку й купки →</a></p>`;
 }
 
 out.addEventListener("click", (e) => {
@@ -114,7 +110,7 @@ out.addEventListener("click", (e) => {
 function demo() {
   ROWS = SV.demoDepts(); ME = ""; LIVE = 0; CUR = 0;
   render();
-  if (!document.getElementById("demo-note")) out.insertAdjacentHTML("beforebegin", `<div id="demo-note" class="warn-box" style="margin-bottom:16px">🧪 Локальний перегляд: вигадані імена. На сайті тут будуть дані з листа «Департаменти», і лише для залогінених.</div>`);
+  if (!document.getElementById("demo-note")) out.insertAdjacentHTML("beforebegin", `<div id="demo-note" class="warn-box" style="margin-bottom:16px">🧪 Локальний перегляд: вигадані імена. На сайті тут будуть дані з аркушів «Каденція I/II/III», і лише для залогінених.</div>`);
 }
 
 // Дані — одразу з браузера (UAL.data), свіжі з сервера підтягуються самі й перемальовують сторінку
@@ -128,7 +124,7 @@ function load() {
     if (SV.LOCAL && !(r.ok && Array.isArray(r.depts) && r.depts.length)) return demo();
     if (!r.ok || !Array.isArray(r.depts)) { out.innerHTML = `<div class="card"><h3>🛠 Сторінка оновлюється</h3><p>Зайди трохи пізніше.</p></div>`; return; }
     ROWS = r.depts; ME = r.name || ""; if (Array.isArray(r.leads)) LEADS = r.leads;
-    LIVE = [2, 1, 0].find((i) => filled(i)) ?? 0;
+    LIVE = SV.current(r);
     if (FIRST) CUR = LIVE;
     render();
     FIRST = false;

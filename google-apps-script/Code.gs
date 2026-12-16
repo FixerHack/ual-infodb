@@ -32,8 +32,7 @@ const SHEET_F4_DAYS = "По днях";
 const SHEET_F4_REASONS = "Причини";
 const SHEET_F4_CAL = "Календар";
 const SHEET_ONLINE = "Онлайн";
-const SHEET_COUNCIL = "Самоврядування";   // склад самоврядування по каденціях — лише для тих, хто ввійшов
-const SHEET_DEPTS = "Департаменти";       // ролі й активний склад департаментів по каденціях — лише для тих, хто ввійшов
+// Склад самоврядування — аркуші «Каденція I/II/III» (див. розділ «Склад самоврядування»)
 const SHEET_BDAYS = "Дні народження";   // ПІБ · День · Місяць — сайт віддає лише тим, хто ввійшов
 // Тех роботи: «Весь сайт» або окремі розділи (назви — як у меню сайту, assets/site.js → SECTIONS)
 // (окремий аркуш «Тех роботи» був раніше — тепер це рядки «🛠 Тех роботи: …» в «Налаштуваннях»)
@@ -290,8 +289,7 @@ function setup() {
   setupOnline_(site);
   setupBdays_(site);
   setupSchedule_(site);
-  councilNames_(setupCouncil_(site));
-  setupDepts_(site);
+  setupCadences_(site);
   setupNotices_(site);
   setupSettingsMore_(site);
   setupF4_();
@@ -758,7 +756,7 @@ function setupBans_(site) {
 function orderSheets_(site) {
   let pos = 1;
   [SHEET_PEOPLE, SHEET_SCHED, SHEET_NOTICES, SHEET_ONLINE, SHEET_ACCESS, SHEET_BANS, SHEET_SETTINGS,
-   SHEET_COUNCIL, SHEET_DEPTS, SHEET_BDAYS, SHEET_DEVICES, SHEET_EVENTS].forEach((name) => {
+   ...CADS.map(cadSheet_), SHEET_BDAYS, SHEET_DEVICES, SHEET_EVENTS].forEach((name) => {
     const sh = site.getSheetByName(name);
     if (!sh) return;
     site.setActiveSheet(sh);
@@ -1417,111 +1415,190 @@ function bdays_() {
 }
 
 // ============================================================================
-// Самоврядування (аркуш «Самоврядування» в таблиці сайту): хто в Раді осередку, капітани,
-// голови й склад департаментів, склад менторських купок — окремо для кожної з трьох каденцій.
-// Роль · Купка / департамент · Каденція I · Каденція II · Каденція III.
-// Кілька людей в одній клітинці — через кому або з нового рядка. Сайт віддає це лише тим, хто ввійшов.
+// Склад самоврядування: аркуші «Каденція I / II / III» (як у тестовій апці УАЛ App).
+// Кожна каденція — свій аркуш: Рада осередку (голова РО, студадмін тижня, 3 капітанки — самі з купок),
+// 3 менторські купки (ментор, капітанка, 15 учасників) і 7 квадратів департаментів
+// (ментор, голова — в Експедицій менеджер/ка, 8 працівників). Імена — зі спадного списку «Люди».
+// Поточна каденція — сама за датами старту з «Налаштувань» (або вручну I / II / III).
+// Сайт віддає склад лише тим, хто ввійшов. Розміри квадратів фіксовані — сервер читає імена за місцями.
 // ============================================================================
-const C_ROLES = ["Голова РО", "Студадмін", "Капітан", "Голова департаменту", "Склад департаменту", "Склад купки"];
+const CADS = ["I", "II", "III"];
+const cadSheet_ = (c) => "Каденція " + c;
+const SET_CAD = "Поточна каденція", SET_START = (c) => "Старт каденції " + c, CAD_AUTO = "авто";
+const CAD_DEFAULT_START = { I: "25.09", II: "25.11", III: "25.02" };   // день.місяць — щороку
+// Ролі у відповіді сайту (сторінки sklad і depy)
+const C_ROLES = ["Голова РО", "Студадмін", "Капітан", "Ментор купки", "Склад купки"];
 const C_DEPTS = ["Освіти", "Комунікацій", "Фізичного розвитку та безпеки", "Суспільний", "Експедицій і традицій", "Партнерств", "Комфорту і затишку"];
-function setupCouncil_(site) {
-  let sh = site.getSheetByName(SHEET_COUNCIL);
-  if (sh) return sh;
-  sh = site.insertSheet(SHEET_COUNCIL);
-  bold_(sh, ["Роль", "Купка / департамент", "Каденція I · вересень–листопад", "Каденція II · листопад–лютий", "Каденція III · лютий–червень"]);
-  // Купок три. Назву купки вписуєш лише в рядку «Капітан» — у «Складі купки» вона підтягується формулою.
-  const kup = ["Купка 1", "Купка 2", "Купка 3"];
-  const capRow = 4;  // 1 — заголовок, 2 — Голова РО, 3 — Студадмін, далі капітани
-  const rows = [["Голова РО", ""], ["Студадмін", "цього тижня"]]
-    .concat(kup.map((k) => ["Капітан", k]))
-    .concat(kup.map((k, i) => ["Склад купки", "=B" + (capRow + i)]));
-  sh.getRange(2, 1, rows.length, 2).setValues(rows);
-  sh.setFrozenRows(1); sh.setFrozenColumns(2);
-  sh.setColumnWidth(1, 190); sh.setColumnWidth(2, 240); sh.setColumnWidths(3, 3, 300);
-  sh.getRange("A2:A").setDataValidation(listRule_(C_ROLES));
-  sh.getRange(2, 3, 300, 3).setWrap(true).setVerticalAlignment("top");
-  sh.getRange(1, 7).setValue("Як заповнювати: у колонках каденцій обирай людину зі спадного списку (імена з «Людей»). Кілька людей у складі купки — додай ще рядок «Склад купки» з тією ж купкою. "
-    + "Назви купок вписуй у рядках «Капітан» замість «Купка 1/2/3» — у «Складі купки» вони підтягнуться самі. Можна додавати рядки: роль обирається зі списку. "
-    + "Порожня клітинка — місце вакантне. Департаменти заповнюються на аркуші «Департаменти». Поточною на сайті вважається остання каденція, де вже щось заповнено.");
-  sh.getRange(1, 7).setWrap(true); sh.setColumnWidth(7, 420);
-  councilNames_(sh);
-  return sh;
-}
-// Спадний список імен з «Людей» у колонках каденцій (C:E). Не-зі-списку не блокується — лише позначається.
-function councilNames_(sh) {
-  const pp = siteSheet_(SHEET_PEOPLE);
-  if (!sh || !pp) return;
-  const rule = SpreadsheetApp.newDataValidation().requireValueInRange(pp.getRange(2, P_NAME, pp.getMaxRows() - 1, 1), true)
-    .setAllowInvalid(true).setHelpText("Обери людину зі списку «Люди»").build();
-  sh.getRange(2, 3, Math.max(sh.getMaxRows() - 1, 300), 3).setDataValidation(rule);
-}
-
-// ============================================================================
-// Департаменти (аркуш «Департаменти»): ролі кожного департаменту й хто їх виконує в кожній каденції.
-// Департамент · Роль · Каденція I · II · III. Одна людина в клітинці; кілька на ролі — ще рядок з тією ж роллю.
-// «Учасник/ця» — активний склад без окремої ролі. Голова (у Експедицій — менеджер/ка) потрапляє й у залу Ради.
-// ============================================================================
-const D_MEMBER = "Учасник/ця";
+const DEP_TITLES = ["Департамент освіти", "Департамент комунікацій", "Департамент фізичного розвитку та безпеки", "Суспільний департамент",
+  "Департамент експедицій і традицій", "Департамент партнерств", "Департамент комфорту і затишку"];
+const D_MENTOR = "Ментор департаменту", D_MEMBER = "Учасник/ця";
 const D_LEADS = ["Голова департаменту", "Менеджер/ка департаменту"];
-const D_ROLES = {
-  "Освіти": ["Голова департаменту", "Робота з викладачами", "Зовнішні спікери та можливості", "Творчі конспекти", "Освітній календар", "Таблички та аналітика"],
-  "Комунікацій": ["Голова департаменту", "Video & photo production", "Копірайтер", "Редактор Instastories", "Архівар", "Зовнішні комунікації"],
-  "Фізичного розвитку та безпеки": ["Голова департаменту", "Щоденна фізична активність", "Змагання та командні тренування", "Інвентар і забезпечення", "Безпека та здоров'я", "Співпраця та культура спорту"],
-  "Суспільний": ["Голова департаменту", "Волонтерський напрямок", "Проєктник", "Можливості", "Партнерства", "Рекрутинг", "Осередкові події"],
-  "Експедицій і традицій": ["Менеджер/ка департаменту", "Домовлятор/ка", "Українізатор/ка", "Хранитель/ка"],
-  "Партнерств": ["Голова департаменту"],
-  "Комфорту і затишку": ["Голова департаменту", "Офіцер дисципліни", "Менеджер ресурсів", "Патімейкер", "Хранитель атмосфери"],
+const depLead_ = (i) => (C_DEPTS[i] === "Експедицій і традицій" ? D_LEADS[1] : D_LEADS[0]);
+// Розкладка аркуша
+const DEP_WORKERS = 8, CAPTAINS = 3, KUPKY = 3, KUPKA_MEMBERS = 15, GRID_COLS = 4;
+const COUNCIL = { r: 3, c: 2 };
+const C_HEAD = 0, C_ADMIN = 1, C_CAP0 = 2;            // рядки Ради
+const kupkaOrigin_ = (k) => ({ r: 3, c: 2 + (k + 1) * 3 });
+const KUPKA_H = 3 + KUPKA_MEMBERS;
+const DEP_R0 = 3 + KUPKA_H + 2, DEP_H = 3 + DEP_WORKERS;
+const depOrigin_ = (i) => ({ r: DEP_R0 + Math.floor(i / GRID_COLS) * (DEP_H + 2), c: 2 + (i % GRID_COLS) * 3 });
+const CAD_ROWS = DEP_R0 + Math.ceil(C_DEPTS.length / GRID_COLS) * (DEP_H + 2), CAD_COLS = 1 + GRID_COLS * 3;
+const COLOR = { council: "#17182c", dep: "#6c6fe0", kupka: "#3f8f5a", label: "#f1f1f8", lead: "#f7f9d4", line: "#c9cbe6" };
+const str_ = (v) => String(v == null ? "" : v).replace(/[ \t]+/g, " ").trim();
+const splitNames_ = (v) => str_(v).split(/\s*[,;\n]\s*/).map((n) => n.trim()).filter(Boolean);
+
+// --- поточна каденція: «авто» — за датами старту (навчальний рік вересень → серпень)
+const dayMonth_ = (v) => {
+  if (v instanceof Date) return { d: v.getDate(), m: v.getMonth() + 1 };
+  const x = str_(v).match(/^(\d{1,2})[.\/-](\d{1,2})/);
+  return x ? { d: +x[1], m: +x[2] } : null;
 };
-function setupDepts_(site) {
-  let sh = site.getSheetByName(SHEET_DEPTS);
-  if (!sh) {
-    sh = site.insertSheet(SHEET_DEPTS);
-    bold_(sh, ["Департамент", "Роль", "Каденція I · вересень–листопад", "Каденція II · листопад–лютий", "Каденція III · лютий–червень"]);
-    const rows = [];
-    C_DEPTS.forEach((d) => { (D_ROLES[d] || ["Голова департаменту"]).concat([D_MEMBER, D_MEMBER, D_MEMBER]).forEach((r) => rows.push([d, r])); });
-    sh.getRange(2, 1, rows.length, 2).setValues(rows);
-    sh.setFrozenRows(1); sh.setFrozenColumns(2);
-    sh.setColumnWidth(1, 230); sh.setColumnWidth(2, 250); sh.setColumnWidths(3, 3, 240);
-    sh.getRange("A2:A").setDataValidation(listRule_(C_DEPTS));
-    sh.getRange(1, 7).setValue("Як заповнювати: у колонках каденцій обирай людину зі спадного списку (імена з «Людей»). "
-      + "Порожня клітинка — роль вакантна. Двоє на одній ролі — додай ще рядок з тим самим департаментом і роллю. "
-      + "«Учасник/ця» — активний склад департаменту без окремої ролі; бракує рядків — додай. Роль можна дописати свою. "
-      + "Голова (в Експедицій — менеджер/ка) автоматично сідає в залу Ради осередку.");
-    sh.getRange(1, 7).setWrap(true); sh.setColumnWidth(7, 420);
+const yearPos_ = (d, m) => ((m + 4) % 12) * 100 + d;   // вересень = 0 … серпень = 11
+function cadByDate_(now) {
+  const st = settings_(), t = now || new Date(), today = yearPos_(t.getDate(), t.getMonth() + 1);
+  let cur = CADS[0];
+  CADS.forEach((c) => {
+    const dm = dayMonth_(st[SET_START(c)]) || dayMonth_(CAD_DEFAULT_START[c]);
+    if (yearPos_(dm.d, dm.m) <= today) cur = c;
+  });
+  return cur;
+}
+const curCad_ = () => { const c = str_(settings_()[SET_CAD]).toUpperCase(); return CADS.indexOf(c) >= 0 ? c : cadByDate_(); };
+
+// --- побудова аркушів
+function nameRule_() {
+  const pp = siteSheet_(SHEET_PEOPLE);
+  return SpreadsheetApp.newDataValidation().requireValueInRange(pp.getRange(2, P_NAME, Math.max(pp.getMaxRows() - 1, 1), 1), true)
+    .setAllowInvalid(true).setHelpText("Обери людину зі списку «Люди»").build();
+}
+// Квадрат: заголовок на дві клітинки, ліворуч — місце, праворуч — ім'я
+function block_(sh, r, c, title, labels, color, leads) {
+  sh.getRange(r, c, 1, 2).merge().setValue(title).setBackground(color).setFontColor("#ffffff").setFontWeight("bold").setHorizontalAlignment("center");
+  sh.getRange(r + 1, c, labels.length, 1).setValues(labels.map((x) => [x])).setBackground(COLOR.label).setFontColor("#5f6280");
+  sh.getRange(r + 1, c + 1, labels.length, 1).setDataValidation(nameRule_());
+  if (leads) sh.getRange(r + 1, c + 1, leads, 1).setBackground(COLOR.lead);
+  sh.getRange(r, c, labels.length + 1, 2).setBorder(true, true, true, true, true, true, COLOR.line, SpreadsheetApp.BorderStyle.SOLID);
+}
+// Капітани в Раді — ті самі люди, що й капітанки купок цієї каденції: клітинки лише показують купку
+function linkCaptains_(sh) {
+  for (let k = 0; k < CAPTAINS; k++) {
+    const o = kupkaOrigin_(k), r = COUNCIL.r + 1 + C_CAP0 + k;
+    sh.getRange(r, COUNCIL.c + 1).clearDataValidations().setFormula("=" + String.fromCharCode(64 + o.c + 1) + (o.r + 2))
+      .setBackground(COLOR.label).setFontColor("#5f6280").setNote("Береться з купки праворуч — міняй капітанку там");
   }
-  councilNames_(sh);
+}
+function buildCad_(site, cad) {
+  const sh = site.insertSheet(cadSheet_(cad));
+  sh.getRange(1, 2).setValue("Каденція " + cad + " — склад").setFontWeight("bold").setFontSize(14);
+  sh.getRange(1, 5).setValue("Обирай людей зі спадного списку. Порожня клітинка — місце вакантне. Капітанки в Раді беруться з купок самі. "
+    + "Назви купок і департаментів можна змінити в заголовках квадратів.").setFontColor("#5f6280").setWrap(false);
+  block_(sh, COUNCIL.r, COUNCIL.c, "Рада осередку", ["Голова ради осередку", "Студадмін тижня"]
+    .concat(Array.from({ length: CAPTAINS }, (_, i) => "Капітанка · Купка " + (i + 1))), COLOR.council, 1);
+  linkCaptains_(sh);
+  for (let k = 0; k < KUPKY; k++) {
+    const o = kupkaOrigin_(k);
+    block_(sh, o.r, o.c, "Купка " + (k + 1), ["Ментор купки", "Капітанка"].concat(Array.from({ length: KUPKA_MEMBERS }, (_, i) => "Учасник " + (i + 1))), COLOR.kupka, 2);
+  }
+  DEP_TITLES.forEach((t, i) => {
+    const o = depOrigin_(i);
+    block_(sh, o.r, o.c, t, ["Ментор депу", i === 4 ? "Менеджер/ка депу" : "Голова депу"]
+      .concat(Array.from({ length: DEP_WORKERS }, (_, k) => "Працівник " + (k + 1))), COLOR.dep, 2);
+  });
+  sh.setColumnWidth(1, 24);
+  for (let k = 0; k < GRID_COLS; k++) { sh.setColumnWidth(2 + k * 3, 150); sh.setColumnWidth(3 + k * 3, 210); sh.setColumnWidth(4 + k * 3, 24); }
+  sh.setHiddenGridlines(true);
   return sh;
 }
-function depts_() {
-  return cached_("depts", () => {
-    let sh = siteSheet_(SHEET_DEPTS);
-    if (!sh) {
-      const lock = LockService.getScriptLock();
-      if (!lock.tryLock(10000)) return [];
-      try { sh = siteSheet_(SHEET_DEPTS) || setupDepts_(site_()); } finally { lock.releaseLock(); }
-    }
-    if (sh.getLastRow() < 2) return [];
-    const clean = (v) => String(v == null ? "" : v).replace(/[ \t]+/g, " ").trim();
-    return sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues()
-      .map((r) => ({ dept: clean(r[0]), role: clean(r[1]) || D_MEMBER,
-                     c: [r[2], r[3], r[4]].map((x) => clean(x).split(/\s*[,;\n]\s*/).map((n) => n.trim()).filter(Boolean)) }))
-      .filter((x) => C_DEPTS.indexOf(x.dept) > -1);
+// Переносимо склад зі старих аркушів «Самоврядування» / «Департаменти» (рядки × колонки каденцій).
+// Нічого не губимо: зайві імена дописуються через кому в останнє місце квадрата, старі аркуші лишаються з позначкою «(старе)».
+const OLD_COUNCIL = "Самоврядування", OLD_DEPTS = "Департаменти";
+function fillFromOld_(site, sh, i) {
+  const oc = site.getSheetByName(OLD_COUNCIL), od = site.getSheetByName(OLD_DEPTS);
+  const rowsOf = (s) => (s && s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, 5).getValues() : [])
+    .map((r) => ({ a: str_(r[0]), b: str_(r[1]), n: splitNames_(r[2 + i]) }));
+  const put = (r, c, names, slots) => {                    // імена в клітинки r, r+1, … (slots місць), залишок — у останню
+    if (!names.length) return;
+    const v = []; for (let k = 0; k < slots; k++) v.push([k < slots - 1 ? names[k] || "" : names.slice(k).join(", ")]);
+    sh.getRange(r, c, slots, 1).setValues(v);
+  };
+  const council = rowsOf(oc);
+  put(COUNCIL.r + 1 + C_HEAD, COUNCIL.c + 1, [].concat(...council.filter((x) => x.a === "Голова РО").map((x) => x.n)), 1);
+  put(COUNCIL.r + 1 + C_ADMIN, COUNCIL.c + 1, [].concat(...council.filter((x) => x.a === "Студадмін").map((x) => x.n)), 1);
+  // купки: назва — з рядка «Капітан» (у порядку аркуша), склад — з «Складу купки» з тією ж назвою
+  const names = [];
+  council.forEach((x) => { if ((x.a === "Капітан" || x.a === "Склад купки") && x.b && names.indexOf(x.b) < 0) names.push(x.b); });
+  names.slice(0, KUPKY).forEach((title, k) => {
+    const o = kupkaOrigin_(k);
+    sh.getRange(o.r, o.c).setValue(title);
+    put(o.r + 2, o.c + 1, [].concat(...council.filter((x) => x.a === "Капітан" && x.b === title).map((x) => x.n)), 1);
+    put(o.r + 3, o.c + 1, [].concat(...council.filter((x) => x.a === "Склад купки" && x.b === title).map((x) => x.n)), KUPKA_MEMBERS);
+  });
+  const depts = rowsOf(od);
+  C_DEPTS.forEach((d, k) => {
+    const o = depOrigin_(k), mine = depts.filter((x) => x.a === d);
+    put(o.r + 2, o.c + 1, [].concat(...mine.filter((x) => D_LEADS.indexOf(x.b) > -1).map((x) => x.n)), 1);
+    put(o.r + 3, o.c + 1, [].concat(...mine.filter((x) => D_LEADS.indexOf(x.b) < 0).map((x) => x.n)), DEP_WORKERS);
   });
 }
+function setupCadences_(site) {
+  let made = 0;
+  CADS.forEach((cad, i) => {
+    const old = site.getSheetByName(cadSheet_(cad));
+    if (old) { linkCaptains_(old); return; }              // уже є — склад не чіпаємо
+    fillFromOld_(site, buildCad_(site, cad), i);
+    made++;
+  });
+  if (made) [OLD_COUNCIL, OLD_DEPTS].forEach((n) => { const s = site.getSheetByName(n); if (s && !site.getSheetByName(n + " (старе)")) s.setName(n + " (старе)"); });
+  dropCache_(["council", "depts"]);
+}
+
+// --- читання: той самий формат відповіді, що й раніше (рядки з трьома каденціями)
+function cadGrids_() {
+  return CADS.map((c) => { const sh = siteSheet_(cadSheet_(c)); return sh ? sh.getRange(1, 1, CAD_ROWS, CAD_COLS).getValues() : null; });
+}
+const cell_ = (v, r, c) => ((v && v[r - 1]) || [])[c - 1];
+// Рада й купки: [{ role, where, c: [[I], [II], [III]] }]
 function council_() {
   return cached_("council", () => {
-    let sh = siteSheet_(SHEET_COUNCIL);
-    if (!sh) {
-      const lock = LockService.getScriptLock();
-      if (!lock.tryLock(10000)) return [];
-      try { sh = siteSheet_(SHEET_COUNCIL) || setupCouncil_(site_()); } finally { lock.releaseLock(); }
-    }
-    if (sh.getLastRow() < 2) return [];
-    const clean = (v) => String(v == null ? "" : v).replace(/[ \t]+/g, " ").trim();
-    return sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues()
-      .map((r) => ({ role: clean(r[0]), where: clean(r[1]),
-                     c: [r[2], r[3], r[4]].map((x) => clean(x).split(/\s*[,;\n]\s*/).map((n) => n.trim()).filter(Boolean)) }))
-      .filter((x) => C_ROLES.indexOf(x.role) > -1);
+    const grids = cadGrids_(), out = [], at = {};
+    const add = (role, where, i, names) => {
+      const k = role + "|" + where;
+      if (!at[k]) { at[k] = { role, where, c: [[], [], []] }; out.push(at[k]); }
+      names.forEach((n) => { if (at[k].c[i].indexOf(n) < 0) at[k].c[i].push(n); });
+    };
+    grids.forEach((v, i) => {
+      add("Голова РО", "", i, v ? splitNames_(cell_(v, COUNCIL.r + 1 + C_HEAD, COUNCIL.c + 1)) : []);
+      add("Студадмін", "цього тижня", i, v ? splitNames_(cell_(v, COUNCIL.r + 1 + C_ADMIN, COUNCIL.c + 1)) : []);
+    });
+    grids.forEach((v, i) => {
+      if (!v) return;
+      for (let k = 0; k < KUPKY; k++) {
+        const o = kupkaOrigin_(k), title = str_(cell_(v, o.r, o.c)) || "Купка " + (k + 1);
+        add("Капітан", title, i, splitNames_(cell_(v, o.r + 2, o.c + 1)));
+        add("Ментор купки", title, i, splitNames_(cell_(v, o.r + 1, o.c + 1)));
+        let m = [];
+        for (let j = 0; j < KUPKA_MEMBERS; j++) m = m.concat(splitNames_(cell_(v, o.r + 3 + j, o.c + 1)));
+        add("Склад купки", title, i, m);
+      }
+    });
+    return out;
+  });
+}
+// Департаменти: [{ dept, role, c: [[I], [II], [III]] }] — ментор, голова (менеджер/ка), учасники
+function depts_() {
+  return cached_("depts", () => {
+    const grids = cadGrids_(), out = [];
+    C_DEPTS.forEach((d, k) => {
+      const o = depOrigin_(k), rows = [{ dept: d, role: D_MENTOR, c: [[], [], []] }, { dept: d, role: depLead_(k), c: [[], [], []] }, { dept: d, role: D_MEMBER, c: [[], [], []] }];
+      grids.forEach((v, i) => {
+        if (!v) return;
+        rows[0].c[i] = splitNames_(cell_(v, o.r + 1, o.c + 1));
+        rows[1].c[i] = splitNames_(cell_(v, o.r + 2, o.c + 1));
+        for (let j = 0; j < DEP_WORKERS; j++) rows[2].c[i] = rows[2].c[i].concat(splitNames_(cell_(v, o.r + 3 + j, o.c + 1)));
+      });
+      out.push(...rows);
+    });
+    return out;
   });
 }
 
@@ -1552,6 +1629,9 @@ function setupSettingsMore_(site) {
   addRow(SET_STZ_TOKEN, "", "🔑 Встав сюди новий токен «Стежини» (refresh-токен, без лапок). Протягом 15 хв (або одразу — stezhynaCheck) скрипт забере його у свої властивості й очистить клітинку. Сам токен у таблиці не зберігається.");
   addRow(SET_STZ_STATE, "", "Пише скрипт: коли востаннє оновлено розклад зі «Стежини» і чи все гаразд");
   addRow(SET_F4_GAP, F4_GAP_DAYS, "Скільки днів мають минути між двома F4 однієї людини (7: F4 у вівторок → наступний з середи через тиждень). 0 — без обмеження");
+  const cadRow = addRow(SET_CAD, CAD_AUTO, "авто — каденція перемикається сама за датами старту нижче; I / II / III — вручну");
+  if (cadRow) se.getRange(cadRow, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([CAD_AUTO].concat(CADS), true).build());
+  CADS.forEach((c) => addRow(SET_START(c), "'" + CAD_DEFAULT_START[c], "День.місяць, з якого щороку починається каденція " + c));
   addRow(SET_EDGE_URL, "", "Адреса Cloudflare Worker'а (https://….workers.dev) — сайт тоді відкривається миттєво. Порожньо — сайт ходить напряму в Apps Script. Як налаштувати — edge/README.md у репозиторії");
   addRow(SET_EDGE_STATE, "", "Пише скрипт: коли востаннє надіслано знімок на швидкий сервер");
   addRow(SET_LINK_SITE, "", "Пише скрипт");
@@ -2403,7 +2483,8 @@ function secMembers_(who) {
   });
   return { ok: true, name: who.name, role: who.role, heads, mentors, students, left: ppl.left };
 }
-const secCouncil_ = (who) => ({ ok: true, name: who.name, rows: council_(), depts: depts_(), leads: D_LEADS, member: D_MEMBER });
+const secCouncil_ = (who) => ({ ok: true, name: who.name, rows: council_(), depts: depts_(), leads: D_LEADS, member: D_MEMBER, mentor: D_MENTOR,
+  cur: CADS.indexOf(curCad_()) });
 const secBdays_ = () => ({ ok: true, people: bdays_() });
 function secF4_(who) {
   const test = f4Test_(), allowed = f4Allowed_(who.role, test);

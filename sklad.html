@@ -26,7 +26,7 @@
   </div>
 </main>
 <script src="assets/core.js?v=20261216"></script>
-<script src="assets/samovr.js?v=20261195"></script>
+<script src="assets/samovr.js?v=20261216"></script>
 <script>
 const out = document.getElementById("out");
 const CAD = [
@@ -39,7 +39,7 @@ const DEPTS = {
   "Суспільний": ["🤝", "suspilnyi"], "Експедицій і традицій": ["📍", "ekspedytsii"], "Партнерств": ["🔗", "partnerstva"],
   "Комфорту і затишку": ["🛋️", "komfort"],
 };
-const ROLE = { head: "Голова РО", admin: "Студадмін", cap: "Капітан", dh: "Голова департаменту", ds: "Склад департаменту", ks: "Склад купки" };
+const ROLE = { head: "Голова РО", admin: "Студадмін", cap: "Капітан", km: "Ментор купки", dh: "Голова департаменту", dm: "Ментор департаменту", ds: "Склад департаменту", ks: "Склад купки" };
 const COLORS = ["#5b8def", "#e07a5f", "#4fb8a8", "#8b86d9", "#d8a24a", "#f08da0", "#6c6fe0", "#3fa36b"];
 const color = (n) => COLORS[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
 const initials = (n) => n.split(" ").slice(0, 2).map((w) => w[0] || "").join("").toUpperCase();
@@ -50,9 +50,9 @@ function gate(msg) {
     <a class="btn" href="vhid?next=sklad">Підтвердити, хто я →</a></div>`;
 }
 
-// що заповнено в каденції i: { head, admin, caps:[{where,name}], heads:[{where,name}], depts:{where:[names]}, kupky:{where:[names]} }
+// що заповнено в каденції i: { head, admin, caps:[{where,names}], heads:[{where,names}], depts/kupky/kmentors/dmentors: {where:[names]} }
 function pick(i) {
-  const s = { head: [], admin: [], caps: [], heads: [], depts: {}, kupky: {} };
+  const s = { head: [], admin: [], caps: [], heads: [], depts: {}, kupky: {}, kmentors: {}, dmentors: {} };
   DATA.forEach((r) => {
     const names = r.c[i] || [];
     if (r.role === ROLE.head) s.head.push(...names);
@@ -64,6 +64,8 @@ function pick(i) {
     }
     else if (r.role === ROLE.ds) s.depts[r.where] = (s.depts[r.where] || []).concat(names);
     else if (r.role === ROLE.ks) s.kupky[r.where] = (s.kupky[r.where] || []).concat(names);
+    else if (r.role === ROLE.km) s.kmentors[r.where] = (s.kmentors[r.where] || []).concat(names);
+    else if (r.role === ROLE.dm) s.dmentors[r.where] = (s.dmentors[r.where] || []).concat(names);
   });
   return s;
 }
@@ -137,19 +139,22 @@ function render(animate) {
   const legend = `<div class="hall-legend">
       <span><i class="lg head"></i>Голова РО</span><span><i class="lg cap"></i>Капітани · ${s.caps.filter((x) => x.names.length).length}</span>
       <span><i class="lg dh"></i>Голови департаментів · ${s.heads.filter((x) => x.names.length).length}</span><span><i class="lg admin"></i>Студадмін</span></div>`;
-  const kupky = Object.keys(s.kupky).concat(s.caps.map((x) => x.where)).filter((k, i, a) => k && a.indexOf(k) === i);
+  const kupky = s.caps.map((x) => x.where).concat(Object.keys(s.kupky)).filter((k, i, a) => k && a.indexOf(k) === i
+    && ((s.caps.find((x) => x.where === k) || { names: [] }).names.length || (s.kupky[k] || []).length || (s.kmentors[k] || []).length));
   const capCards = kupky.map((k) => {
-    const cap = (s.caps.find((x) => x.where === k) || { names: [] }).names, mem = s.kupky[k] || [];
+    const cap = (s.caps.find((x) => x.where === k) || { names: [] }).names, mem = s.kupky[k] || [], men = s.kmentors[k] || [];
     return `<div class="card sk-group"><div class="sk-group-h"><span class="sk-ico">👥</span><h3>${esc(k)}</h3><span class="sk-count">${mem.length}</span></div>
+      ${men.length ? `<div class="sk-role">Ментор</div><div class="sk-names">${men.map(nameChip).join("")}</div>` : ""}
       <div class="sk-role">Капітан</div><div class="sk-names">${cap.length ? cap.map(nameChip).join("") : vac}</div>
       ${mem.length ? `<div class="sk-role">Склад купки</div><div class="sk-names">${mem.map(nameChip).join("")}</div>` : ""}</div>`;
   }).join("");
   const depNames = Object.keys(DEPTS).concat(s.heads.map((x) => x.where), Object.keys(s.depts)).filter((k, i, a) => k && a.indexOf(k) === i);
   const depCards = depNames.map((d) => {
-    const head = (s.heads.find((x) => x.where === d) || { names: [] }).names, mem = s.depts[d] || [], info = DEPTS[d] || ["🧩", ""];
+    const head = (s.heads.find((x) => x.where === d) || { names: [] }).names, mem = s.depts[d] || [], men = s.dmentors[d] || [], info = DEPTS[d] || ["🧩", ""];
     return `<div class="card sk-group"><div class="sk-group-h"><span class="sk-ico">${info[0]}</span><h3>${esc(d)}</h3><span class="sk-count">${head.length + mem.length}</span></div>
-      <div class="sk-role">Голова</div><div class="sk-names">${head.length ? head.map(nameChip).join("") : vac}</div>
-      <div class="sk-role">Активний склад</div><div class="sk-names">${mem.length ? mem.map(nameChip).join("") : vac}</div>
+      ${men.length ? `<div class="sk-role">Ментор</div><div class="sk-names">${men.map(nameChip).join("")}</div>` : ""}
+      <div class="sk-role">${d === "Експедицій і традицій" ? "Менеджер/ка" : "Голова"}</div><div class="sk-names">${head.length ? head.map(nameChip).join("") : vac}</div>
+      <div class="sk-role">Працівники</div><div class="sk-names">${mem.length ? mem.map(nameChip).join("") : vac}</div>
       ${info[1] ? `<a class="sk-link" href="departamenty#${info[1]}">Що робить департамент →</a>` : ""}</div>`;
   }).join("");
   out.innerHTML = tabs +
@@ -163,7 +168,7 @@ function render(animate) {
         <div class="card sk-lead"><span class="tag">Студадмін тижня</span><div class="sk-names big">${s.admin.length ? s.admin.map(nameChip).join("") : vac}</div>
           <p>Відповідає за план дня, чергових і порядок в осередку. Змінюється щотижня.</p><a class="sk-link" href="studadmin">Хто такий студадмін →</a></div></div>`) +
     sec("03", "Капітани й менторські купки", `<div class="sk-grid">${capCards || `<div class="card">${vac}</div>`}</div>`, `<a href="kapitany">Що роблять капітани →</a>`) +
-    sec("04", "Департаменти", `<div class="sk-grid">${depCards}</div>`, `<a href="depy">Ролі й склад кожного департаменту →</a> · <a href="departamenty">Що роблять департаменти →</a>`);
+    sec("04", "Департаменти", `<div class="sk-grid">${depCards}</div>`, `<a href="depy">Склад кожного департаменту →</a> · <a href="departamenty">Що роблять департаменти →</a>`);
   const cap = document.getElementById("hall-cap");
   out.querySelectorAll(".hl-seat").forEach((g) => {
     const show = () => {
@@ -191,12 +196,13 @@ function demo() {
     { role: ROLE.head, where: "", c: n("Олена Демченко") },
     { role: ROLE.admin, where: "цього тижня", c: n("Тарас Приклад") },
     ...["Купка Сонця", "Купка Вітру", "Купка Гір"].map((k, i) => ({ role: ROLE.cap, where: k, c: n(["Марко Іванців", "Софія Гнатюк", "Назар Коваль"][i]) })),
+    ...["Купка Сонця", "Купка Вітру", "Купка Гір"].map((k, i) => ({ role: ROLE.km, where: k, c: n(["Ментор Олена", "Ментор Ігор", "Ментор Дарина"][i]) })),
     ...SV.toCouncil(SV.demoDepts()),
     ...["Купка Сонця", "Купка Вітру", "Купка Гір"].map((k, i) => ({ role: ROLE.ks, where: k, c: n("Студент " + (i * 3 + 1), "Студентка " + (i * 3 + 2), "Студент " + (i * 3 + 3)) })),
   ];
   DATA = rows; ME = ""; LIVE = 0; CUR = 0;
   render(true);
-  if (!document.getElementById("demo-note")) out.insertAdjacentHTML("beforebegin", `<div id="demo-note" class="warn-box" style="margin-bottom:16px">🧪 Локальний перегляд: вигадані імена. На сайті тут будуть дані з листів «Самоврядування» й «Департаменти», і лише для залогінених.</div>`);
+  if (!document.getElementById("demo-note")) out.insertAdjacentHTML("beforebegin", `<div id="demo-note" class="warn-box" style="margin-bottom:16px">🧪 Локальний перегляд: вигадані імена. На сайті тут будуть дані з аркушів «Каденція I/II/III», і лише для залогінених.</div>`);
 }
 
 // Дані — одразу з браузера (UAL.data), свіжі з сервера підтягуються самі й перемальовують сторінку
@@ -210,7 +216,7 @@ function load() {
     if (LOCAL && !(r.ok && Array.isArray(r.rows) && r.rows.length)) return demo();
     if (!r.ok || !Array.isArray(r.rows)) { out.innerHTML = `<div class="card"><h3>🛠 Сторінка оновлюється</h3><p>Зайди трохи пізніше.</p></div>`; return; }
     DATA = r.rows.concat(SV.toCouncil(r.depts, r.leads)); ME = r.name || "";
-    LIVE = [2, 1, 0].find((i) => filled(i)) ?? 0;
+    LIVE = SV.current(r);
     if (FIRST) CUR = LIVE;
     render(FIRST);
     FIRST = false;
