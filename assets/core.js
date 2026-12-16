@@ -84,8 +84,9 @@ const UAL = (() => {
   }
 
   // Екран блокування для пристроїв, заблокованих на весь сайт.
-  // Статус перевіряється раз на хвилину, поки вкладка відкрита й видима (заодно це «пульс» для аркуша «Онлайн»).
-  const CHECK_MS = 60 * 1000;
+  // Статус і дані перевіряються раз на 20 с, поки вкладка відкрита й видима (швидкий сервер, ~0,1 с).
+  // «Пульс» для аркуша «Онлайн» (його Worker пересилає в Apps Script) — як і раніше, не частіше ніж раз на хвилину.
+  const CHECK_MS = 20 * 1000, PULSE_MS = 60 * 1000;
   let checking = null;                            // запит, що вже йде (його й повертаємо, а не новий)
 
   function showBlocked() {
@@ -117,9 +118,11 @@ const UAL = (() => {
     if (checking) return checking;
     if (!force && Date.now() - (cached.t || 0) < CHECK_MS - 5000) return Promise.resolve(null);
     // Один запит на все: хто ти, бани, повідомлення і дані всіх розділів (?all). Спершу — швидкий сервер.
+    const pulse = token && document.visibilityState === "visible" && (force || Date.now() - (Number(get("ual-pulse")) || 0) >= PULSE_MS - 5000);
+    if (pulse) set("ual-pulse", String(Date.now()));
     const q = "device=" + encodeURIComponent(device) + "&token=" + encodeURIComponent(token) +
         "&type=" + encodeURIComponent(type) + "&ua=" + encodeURIComponent(ua) +
-        (token && document.visibilityState === "visible" ? "&page=" + encodeURIComponent(document.title.replace(/^УАЛ \| /, "")) : "") + "&t=" + Date.now();
+        (pulse ? "&page=" + encodeURIComponent(document.title.replace(/^УАЛ \| /, "")) : "") + "&t=" + Date.now();
     const direct = () => fetch(UAL_API_URL + "?all=1&" + q).then((r) => r.json());
     const ask = UAL_EDGE_URL
       ? fetch(UAL_EDGE_URL + "/all?" + q, { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined })
