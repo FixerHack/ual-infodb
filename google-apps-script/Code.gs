@@ -1240,6 +1240,119 @@ function rebuildF4_() {
   }
   autoBanF4_(rows);
   if (pv) writeCal_(pv, rows.filter((r) => r.status !== F4_CANCEL), others);
+  if (pv) try { writeStats_(pv, rows); } catch (e) { Logger.log("Статистика F4: " + e); }
+}
+
+// ============================================================================
+// «Статистика» (приватна таблиця F4): підсумки за навчальний рік, лідерборд і пріоритет —
+// кому давати F4 першим, коли на день заявок більше, ніж місць. Оновлюється разом із «Запитами».
+// Бал = 100 − 8 за кожен дозволений F4 − 15 за кожен пропущений звіт (не прощений) − 2 за скасований
+//       + до 10 за частку поданих звітів (хто ще не мав звітів — 5)
+//       + до 15 за очікування: ½ бала за день від останнього F4 (хто ще не брав — 15; уже має майбутній — 0).
+// Хто зараз у бані — внизу, без балу.
+// ============================================================================
+const SHEET_F4_STATS = "Статистика";
+const PRIO_W = { yes: 8, missed: 15, cancel: 2, reports: 10, noReports: 5, waitMax: 15, waitPerDay: 0.5 };
+function f4YearStart_() { return new Date(f4LastDay_().getFullYear() - 1, 7, 1, 0, 0, 0); }   // 1 серпня
+function f4Stats_(rows) {
+  const test = f4Test_(), from = f4YearStart_(), today = dayKey_(new Date()), ppl = people_();
+  const mine = rows.filter((r) => r.date >= from && (test || !isTestF4_(r)));
+  const P = {};
+  const get = (n) => (P[n] = P[n] || { name: n, yes: 0, wait: 0, no: 0, cancel: 0, rep: 0, miss: 0, forgiven: 0, open: 0, last: "", next: "", waiting: [] });
+  const student = (n) => { const rec = ppl.byName[n]; return !!rec && rec.role === ROLE_STUDENT && (test || n !== TEST_ACCOUNT); };
+  ppl.list.forEach((n) => { if (student(n)) get(n); });   // лише студенти (ментори, адміни й ті, хто пішов, — ні)
+  mine.forEach((r) => {
+    if (!student(r.name)) return;
+    const p = get(r.name), day = dayKey_(r.date);
+    if (r.status === F4_WAIT) { p.wait++; if (day >= today) p.waiting.push(day); return; }
+    if (r.status === F4_NO) { p.no++; return; }
+    if (r.status === F4_CANCEL) { p.cancel++; return; }
+    p.yes++;
+    if (day <= today) { if (day > p.last) p.last = day; } else if (!p.next || day < p.next) p.next = day;
+    const st = reportState_(r);
+    if (st === "soon" || st === "open") p.open++;
+    else if (st === "missed") p.miss++;
+    else if (String(r.report).indexOf(F4_REPORT_FORGIVEN) === 0) p.forgiven++;
+    else p.rep++;
+  });
+  const list = Object.keys(P).map((n) => {
+    const p = P[n], done = p.rep + p.miss + p.forgiven, why = [];
+    let score = 100;
+    const add = (v, t) => { if (v) { score += v; why.push((v > 0 ? "+" : "−") + Math.abs(Math.round(v * 10) / 10) + " " + t); } };
+    add(-PRIO_W.yes * p.yes, "за " + p.yes + " F4");
+    add(-PRIO_W.missed * p.miss, "без звіту ×" + p.miss);
+    add(-PRIO_W.cancel * p.cancel, "скасовано ×" + p.cancel);
+    p.rate = done ? p.rep / done : null;
+    add(done ? Math.round(PRIO_W.reports * p.rate) : PRIO_W.noReports, done ? "звіти " + Math.round(p.rate * 100) + "%" : "звітів ще не було");
+    const waitDays = p.next ? 0 : p.last ? f4Days_(today, p.last) : null;
+    add(p.next ? 0 : waitDays === null ? PRIO_W.waitMax : Math.min(PRIO_W.waitMax, Math.floor(waitDays * PRIO_W.waitPerDay)),
+        p.next ? "" : waitDays === null ? "ще не брав(ла) F4" : waitDays + " дн. від останнього F4");
+    if (p.next) why.push("уже має F4 " + stamp_(parseDay_(p.next), "dd.MM"));
+    const ban = f4BanInfo_(n, rows);
+    return Object.assign(p, { score: Math.round(score), why: why.join(" · "), ban, waitDays });
+  });
+  list.sort((a, b) => (!!a.ban - !!b.ban) || b.score - a.score || a.yes - b.yes || a.name.localeCompare(b.name, "uk"));
+  const sum = { yes: 0, wait: 0, no: 0, cancel: 0, rep: 0, miss: 0, forgiven: 0, open: 0 };
+  list.forEach((p) => Object.keys(sum).forEach((k) => { sum[k] += p[k]; }));
+  return { from, list, sum };
+}
+function writeStats_(ss, rows) {
+  const st = f4Stats_(rows), W = 13;
+  let sh = ss.getSheetByName(SHEET_F4_STATS);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_F4_STATS, 1);
+    try { sh.setHiddenGridlines(true); } catch (e) {}
+    sh.setColumnWidth(1, 40); sh.setColumnWidth(2, 220); sh.setColumnWidths(3, 10, 95); sh.setColumnWidth(13, 420);
+    sh.setColumnWidth(14, 30); sh.setColumnWidth(15, 50); sh.setColumnWidth(16, 220); sh.setColumnWidths(17, 2, 80);
+  }
+  sh.clear();
+  const s = st.sum, done = s.rep + s.miss + s.forgiven, pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "—");
+  const out = [];
+  const row = (cells) => out.push(cells.concat(Array(W - cells.length).fill("")));
+  row(["Статистика F4 — навчальний рік з " + stamp_(st.from, "dd.MM.yyyy") + " · оновлено " + stamp_(new Date(), "dd.MM HH:mm")]);
+  row([]);
+  row(["", "Заявок усього", s.yes + s.wait + s.no + s.cancel]);
+  row(["", "✅ Дозволено", s.yes]);
+  row(["", "⏳ На розгляді", s.wait]);
+  row(["", "❌ Відхилено", s.no]);
+  row(["", "↩️ Скасовано", s.cancel]);
+  row(["", "📝 Звітів подано", s.rep, pct(s.rep, done)]);
+  row(["", "⛔ Звітів немає", s.miss + s.forgiven, s.forgiven ? "з них прощено: " + s.forgiven : ""]);
+  row(["", "⏳ Звіт ще можна подати", s.open]);
+  row([]);
+  const HEAD = out.length + 1;
+  row(["№", "Студент (пріоритет: хто вище — тому першим)", "Бал", "Дозволено F4", "Звітів є", "Звітів немає", "Звіт чекає", "% звітів",
+       "Відхилено", "Скасовано", "Останній F4", "На розгляді", "Чому такий бал"]);
+  st.list.forEach((p, i) => row([i + 1, p.name, p.ban ? "бан" : p.score, p.yes, p.rep, p.miss + p.forgiven, p.open,
+    p.rate === null ? "—" : Math.round(p.rate * 100) + "%", p.no, p.cancel, p.last ? stamp_(parseDay_(p.last), "dd.MM") : "—",
+    p.waiting.sort().map((d) => stamp_(parseDay_(d), "dd.MM")).join(", "),
+    (p.ban ? "⛔ бан F4 " + (p.ban.untilText ? "до " + p.ban.untilText : "до зняття") + (p.ban.why === "report" ? " (немає звіту)" : "") + " · " : "") + p.why]));
+  row([]);
+  row(["", "Як рахується бал: 100 − " + PRIO_W.yes + " за кожен дозволений F4 − " + PRIO_W.missed + " за кожен пропущений звіт − " + PRIO_W.cancel +
+       " за скасований + до " + PRIO_W.reports + " за частку поданих звітів (без звітів — " + PRIO_W.noReports + ") + до " + PRIO_W.waitMax +
+       " за очікування (½ бала за день від останнього F4; хто ще не брав — " + PRIO_W.waitMax + "; хто вже має майбутній F4 — 0). Хто в бані — внизу."]);
+  sh.getRange(1, 1, out.length, W).setValues(out);
+  sh.getRange(1, 1).setFontWeight("bold").setFontSize(13);
+  sh.getRange(3, 2, 8, 1).setFontWeight("bold");
+  sh.getRange(HEAD, 1, 1, W).setFontWeight("bold").setBackground("#e8eaf6").setWrap(true).setVerticalAlignment("middle");
+  const n = st.list.length;
+  if (n) {
+    const body = sh.getRange(HEAD + 1, 1, n, W);
+    body.setVerticalAlignment("top");
+    sh.getRange(HEAD + 1, 13, n, 1).setWrap(true).setFontColor("#555555");
+    sh.getRange(HEAD + 1, 3, n, 1).setFontWeight("bold");
+    sh.getRange(HEAD + 1, 1, n, W).setBackgrounds(st.list.map((p) => Array(W).fill(p.ban ? "#fce8e6" : p.miss ? "#fff4e5" : null)));
+  }
+  sh.getRange(HEAD + n + 2, 2).setFontColor("#666666");
+  // Лідерборд: хто скільки F4 узяв (дозволених), праворуч
+  const lead = st.list.filter((p) => p.yes > 0).slice().sort((a, b) => b.yes - a.yes || a.name.localeCompare(b.name, "uk"));
+  const L = [["🏆", "Лідерборд: найбільше F4", "F4", "Звітів є"]];
+  let place = 0, prev = -1;
+  lead.forEach((p, i) => { if (p.yes !== prev) { place = i + 1; prev = p.yes; } L.push([place === 1 ? "🥇" : place === 2 ? "🥈" : place === 3 ? "🥉" : place, p.name, p.yes, p.rep + " з " + (p.rep + p.miss + p.forgiven)]); });
+  if (L.length === 1) L.push(["", "Ще ніхто не брав F4", "", ""]);
+  sh.getRange(3, 15, L.length, 4).setValues(L);
+  sh.getRange(3, 15, 1, 4).setFontWeight("bold").setBackground("#fff8e1");
+  sh.setFrozenRows(0);
 }
 
 // «Календар»: тиждень — рядок дат і під ним по рядку на кожну заявку; Пн…Нд у колонках.
