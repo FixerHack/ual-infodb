@@ -1297,62 +1297,104 @@ function f4Stats_(rows) {
   return { from, list, sum };
 }
 function writeStats_(ss, rows) {
-  const st = f4Stats_(rows), W = 13;
+  // Розкладка: угорі впритул одна до одної три таблиці (A–M пріоритет, N–Q лідерборд, S–V наступні 3 дні, усе в межах A–Z),
+  // кожна в рамці; під ними — пояснення і підсумки.
+  const st = f4Stats_(rows), W = 26, P0 = 1, L0 = 14, D0 = 19;
   let sh = ss.getSheetByName(SHEET_F4_STATS);
-  if (!sh) {
-    sh = ss.insertSheet(SHEET_F4_STATS, 1);
-    try { sh.setHiddenGridlines(true); } catch (e) {}
-    sh.setColumnWidth(1, 40); sh.setColumnWidth(2, 220); sh.setColumnWidths(3, 10, 95); sh.setColumnWidth(13, 420);
-    sh.setColumnWidth(14, 30); sh.setColumnWidth(15, 50); sh.setColumnWidth(16, 220); sh.setColumnWidths(17, 2, 80);
-  }
+  if (!sh) { sh = ss.insertSheet(SHEET_F4_STATS, 1); try { sh.setHiddenGridlines(true); } catch (e) {} }
   sh.clear();
-  const s = st.sum, done = s.rep + s.miss + s.forgiven, pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "—");
-  const out = [];
-  const row = (cells) => out.push(cells.concat(Array(W - cells.length).fill("")));
-  row(["Статистика F4 — навчальний рік з " + stamp_(st.from, "dd.MM.yyyy") + " · оновлено " + stamp_(new Date(), "dd.MM HH:mm")]);
-  row([]);
-  row(["", "Заявок усього", s.yes + s.wait + s.no + s.cancel]);
-  row(["", "✅ Дозволено", s.yes]);
-  row(["", "⏳ На розгляді", s.wait]);
-  row(["", "❌ Відхилено", s.no]);
-  row(["", "↩️ Скасовано", s.cancel]);
-  row(["", "📝 Звітів подано", s.rep, pct(s.rep, done)]);
-  row(["", "⛔ Звітів немає", s.miss + s.forgiven, s.forgiven ? "з них прощено: " + s.forgiven : ""]);
-  row(["", "⏳ Звіт ще можна подати", s.open]);
-  row([]);
-  const HEAD = out.length + 1;
-  row(["№", "Студент (пріоритет: хто вище — тому першим)", "Бал", "Дозволено F4", "Звітів є", "Звітів немає", "Звіт чекає", "% звітів",
-       "Відхилено", "Скасовано", "Останній F4", "На розгляді", "Чому такий бал"]);
-  st.list.forEach((p, i) => row([i + 1, p.name, p.ban ? "бан" : p.score, p.yes, p.rep, p.miss + p.forgiven, p.open,
+  [[1, 36], [2, 200], [13, 340], [14, 40], [15, 190], [16, 40], [17, 70], [18, 16], [19, 40], [20, 190], [21, 50], [22, 110]]
+    .forEach(([c, w]) => sh.setColumnWidth(c, w));
+  sh.setColumnWidths(3, 10, 82);
+  const grid = [];                                           // grid[r][c], 0-based
+  const put = (r, c, vals) => { vals.forEach((v, j) => { (grid[r] = grid[r] || [])[c - 1 + j] = v; }); };
+  const fmt = [];                                            // [r, c, nr, nc, fn] — застосувати після setValues
+  const box = (r, c, nr, nc, head) => fmt.push([r, c, nr, nc, (g) => { try { g.setBorder(true, true, true, true, true, true, "#9e9e9e", null); } catch (e) {} }],
+                                                [r, c, 1, nc, (g) => g.setFontWeight("bold").setBackground(head).setWrap(true).setVerticalAlignment("middle")]);
+  const place = {}, nOk = st.list.filter((p) => !p.ban).length;
+  st.list.forEach((p, i) => { place[p.name] = i + 1; });
+  const tone = (p) => !p ? "#eeeeee" : p.ban ? "#f4c7c3" : place[p.name] <= nOk / 3 ? "#d9f0dd" : place[p.name] <= (2 * nOk) / 3 ? "#fff2c2" : "#fde0c5";
+
+  // 1) Пріоритет — A1
+  put(0, P0, ["№", "Студент (пріоритет: хто вище — тому першим)", "Бал", "Дозволено F4", "Звітів є", "Звітів немає", "Звіт чекає", "% звітів",
+              "Відхилено", "Скасовано", "Останній F4", "На розгляді", "Чому такий бал"]);
+  st.list.forEach((p, i) => put(i + 1, P0, [i + 1, p.name, p.ban ? "бан" : p.score, p.yes, p.rep, p.miss + p.forgiven, p.open,
     p.rate === null ? "—" : Math.round(p.rate * 100) + "%", p.no, p.cancel, p.last ? stamp_(parseDay_(p.last), "dd.MM") : "—",
     p.waiting.sort().map((d) => stamp_(parseDay_(d), "dd.MM")).join(", "),
     (p.ban ? "⛔ бан F4 " + (p.ban.untilText ? "до " + p.ban.untilText : "до зняття") + (p.ban.why === "report" ? " (немає звіту)" : "") + " · " : "") + p.why]));
-  row([]);
-  row(["", "Як рахується бал: 100 − " + PRIO_W.yes + " за кожен дозволений F4 − " + PRIO_W.missed + " за кожен пропущений звіт − " + PRIO_W.cancel +
-       " за скасований + до " + PRIO_W.reports + " за частку поданих звітів (без звітів — " + PRIO_W.noReports + ") + до " + PRIO_W.waitMax +
-       " за очікування (½ бала за день від останнього F4; хто ще не брав — " + PRIO_W.waitMax + "; хто вже має майбутній F4 — 0). Хто в бані — внизу."]);
-  sh.getRange(1, 1, out.length, W).setValues(out);
-  sh.getRange(1, 1).setFontWeight("bold").setFontSize(13);
-  sh.getRange(3, 2, 8, 1).setFontWeight("bold");
-  sh.getRange(HEAD, 1, 1, W).setFontWeight("bold").setBackground("#e8eaf6").setWrap(true).setVerticalAlignment("middle");
   const n = st.list.length;
+  box(1, P0, n + 1, 13, "#e8eaf6");
   if (n) {
-    const body = sh.getRange(HEAD + 1, 1, n, W);
-    body.setVerticalAlignment("top");
-    sh.getRange(HEAD + 1, 13, n, 1).setWrap(true).setFontColor("#555555");
-    sh.getRange(HEAD + 1, 3, n, 1).setFontWeight("bold");
-    sh.getRange(HEAD + 1, 1, n, W).setBackgrounds(st.list.map((p) => Array(W).fill(p.ban ? "#fce8e6" : p.miss ? "#fff4e5" : null)));
+    fmt.push([2, P0, n, 13, (g) => g.setBackgrounds(st.list.map((p) => Array(13).fill(p.ban ? "#fce8e6" : p.miss ? "#fff4e5" : null)))]);
+    fmt.push([2, P0 + 2, n, 1, (g) => g.setFontWeight("bold")]);
+    fmt.push([2, P0 + 12, n, 1, (g) => { g.setFontColor("#555555"); try { g.setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); } catch (e) { g.setWrap(false); } }]);
   }
-  sh.getRange(HEAD + n + 2, 2).setFontColor("#666666");
-  // Лідерборд: хто скільки F4 узяв (дозволених), праворуч
+
+  // 2) Лідерборд — впритул праворуч (N–Q)
   const lead = st.list.filter((p) => p.yes > 0).slice().sort((a, b) => b.yes - a.yes || a.name.localeCompare(b.name, "uk"));
   const L = [["🏆", "Лідерборд: найбільше F4", "F4", "Звітів є"]];
-  let place = 0, prev = -1;
-  lead.forEach((p, i) => { if (p.yes !== prev) { place = i + 1; prev = p.yes; } L.push([place === 1 ? "🥇" : place === 2 ? "🥈" : place === 3 ? "🥉" : place, p.name, p.yes, p.rep + " з " + (p.rep + p.miss + p.forgiven)]); });
+  let pl = 0, prev = -1;
+  lead.forEach((p, i) => { if (p.yes !== prev) { pl = i + 1; prev = p.yes; } L.push([pl === 1 ? "🥇" : pl === 2 ? "🥈" : pl === 3 ? "🥉" : pl, p.name, p.yes, p.rep + " з " + (p.rep + p.miss + p.forgiven)]); });
   if (L.length === 1) L.push(["", "Ще ніхто не брав F4", "", ""]);
-  sh.getRange(3, 15, L.length, 4).setValues(L);
-  sh.getRange(3, 15, 1, 4).setFontWeight("bold").setBackground("#fff8e1");
-  sh.setFrozenRows(0);
+  L.forEach((r, i) => put(i, L0, r));
+  box(1, L0, L.length, 4, "#fff8e1");
+
+  // 3) Наступні 3 дні — заявки, від найвищого пріоритету; колір — місце в пріоритеті
+  const test = f4Test_(), WD = ["Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"], now = new Date();
+  const D = [["#", "Наступні 3 дні: заявки на F4", "Бал", "Статус"]], tones = [[null, null, null, null]];
+  for (let k = 1; k <= 3; k++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k, 12), key = dayKey_(d);
+    const reqs = rows.filter((r) => r.status !== F4_CANCEL && dayKey_(r.date) === key && (test || !isTestF4_(r)))
+      .sort((a, b) => (place[a.name] || 1e9) - (place[b.name] || 1e9) || a.name.localeCompare(b.name, "uk"));
+    const yes = reqs.filter((r) => r.status === F4_YES).length;
+    D.push([WD[d.getDay()] + " " + stamp_(d, "dd.MM"), "заявок: " + reqs.length + " · дозволено " + yes + " з " + F4_PER_DAY, "", ""]);
+    tones.push(Array(4).fill("#e3f2fd"));
+    if (!reqs.length) { D.push(["", "немає заявок", "", ""]); tones.push(Array(4).fill(null)); }
+    reqs.forEach((r) => {
+      const p = st.list[place[r.name] - 1];
+      D.push([p ? place[r.name] : "—", r.name, p ? (p.ban ? "бан" : p.score) : "не студент", (CAL_ICON[r.status] || "") + " " + r.status]);
+      tones.push(Array(4).fill(tone(p)));
+    });
+  }
+  D.forEach((r, i) => put(i, D0, r));
+  box(1, D0, D.length, 4, "#e0f2f1");
+  fmt.push([2, D0, D.length - 1, 4, (g) => g.setBackgrounds(tones.slice(1))]);
+  D.forEach((r, i) => { if (i && tones[i][0] === "#e3f2fd") fmt.push([i + 1, D0, 1, 4, (g) => g.setFontWeight("bold")]); });
+
+  // 4) Під таблицями: пояснення, далі підсумки
+  let r0 = Math.max(n + 1, L.length, D.length) + 2;
+  const s = st.sum, done = s.rep + s.miss + s.forgiven, pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "—");
+  const notes = [
+    "Статистика F4 — навчальний рік з " + stamp_(st.from, "dd.MM.yyyy") + " · оновлено " + stamp_(new Date(), "dd.MM HH:mm") + " (сама — при кожній зміні в «Запитах» і щоночі)",
+    "Пріоритет (ліворуч): коли на день заявок більше, ніж " + F4_PER_DAY + " місця, F4 першим отримує той, хто вище. Лише студенти; рахується навчальний рік з 1 серпня.",
+    "Як рахується бал: 100 − " + PRIO_W.yes + " за кожен дозволений F4 − " + PRIO_W.missed + " за кожен пропущений звіт (прощений — без штрафу) − " + PRIO_W.cancel +
+      " за скасований + до " + PRIO_W.reports + " за частку поданих звітів (хто ще не мав звітів — " + PRIO_W.noReports + ") + до " + PRIO_W.waitMax +
+      " за очікування (½ бала за день від останнього F4; хто ще не брав — " + PRIO_W.waitMax + "; хто вже має майбутній F4 — 0). Відхилені заявки на бал не впливають.",
+    "Кольори в пріоритеті: червоний — зараз бан F4 (стоїть унизу, без балу); помаранчевий — колись не подав(ла) звіт. Колонка «Чому такий бал» — з чого склався бал (повністю видно, якщо клацнути клітинку).",
+    "Лідерборд (посередині): хто скільки F4 узяв (дозволених) і скільки звітів подав із тих, що вже мали бути.",
+    "Наступні 3 дні (праворуч): усі заявки на завтра й два дні після, від найвищого пріоритету; # — місце в пріоритеті. Колір: зелений — верхня третина, жовтий — середня, помаранчевий — нижня, червоний — бан, сірий — не студент.",
+    "Аркуш перезаписується повністю — правити тут нічого не треба: рішення приймай у «Календарі» чи «Запитах».",
+  ];
+  put(r0 - 1, 1, ["ℹ️ Як читати цю сторінку"]); fmt.push([r0, 1, 1, 1, (g) => g.setFontWeight("bold").setFontSize(12)]);
+  notes.forEach((t, i) => put(r0 + i, 2, [t]));
+  fmt.push([r0 + 1, 2, notes.length, 1, (g) => g.setFontColor("#555555")]);
+  r0 += notes.length + 2;
+  const S = [
+    ["Заявок усього", s.yes + s.wait + s.no + s.cancel, ""], ["✅ Дозволено", s.yes, ""], ["⏳ На розгляді", s.wait, ""], ["❌ Відхилено", s.no, ""],
+    ["↩️ Скасовано", s.cancel, ""], ["📝 Звітів подано", s.rep, pct(s.rep, done)],
+    ["⛔ Звітів немає", s.miss + s.forgiven, s.forgiven ? "з них прощено: " + s.forgiven : ""], ["⏳ Звіт ще можна подати", s.open, ""],
+  ];
+  put(r0 - 1, 1, ["📊 Підсумки за рік"]); fmt.push([r0, 1, 1, 1, (g) => g.setFontWeight("bold").setFontSize(12)]);
+  S.forEach((r, i) => put(r0 + i, 2, r));
+  box(r0 + 1, 2, S.length, 3, null);
+  fmt.push([r0 + 1, 2, S.length, 1, (g) => g.setFontWeight("bold").setBackground(null)]);
+
+  const H = grid.length, out = [];
+  for (let i = 0; i < H; i++) { const r = grid[i] || []; out.push(Array.from({ length: W }, (_, j) => (r[j] === undefined ? "" : r[j]))); }
+  sh.getRange(1, 1, H, W).setValues(out);
+  fmt.forEach(([r, c, nr, nc, fn]) => fn(sh.getRange(r, c, nr, nc)));
+  sh.getRange(1, 1, H, 22).setVerticalAlignment("middle");
+  sh.setFrozenRows(1);
 }
 
 // «Календар»: тиждень — рядок дат і під ним по рядку на кожну заявку; Пн…Нд у колонках.
