@@ -1297,13 +1297,13 @@ function f4Stats_(rows) {
   return { from, list, sum };
 }
 function writeStats_(ss, rows) {
-  // Розкладка: угорі впритул одна до одної три таблиці (A–M пріоритет, N–Q лідерборд, S–V наступні 3 дні, усе в межах A–Z),
+  // Розкладка: угорі впритул одна до одної три таблиці (A–M пріоритет, N–Q лідерборд, S–W наступні 3 дні, усе в межах A–Z),
   // кожна в рамці; під ними — пояснення і підсумки.
   const st = f4Stats_(rows), W = 26, P0 = 1, L0 = 14, D0 = 19;
   let sh = ss.getSheetByName(SHEET_F4_STATS);
   if (!sh) { sh = ss.insertSheet(SHEET_F4_STATS, 1); try { sh.setHiddenGridlines(true); } catch (e) {} }
   sh.clear();
-  [[1, 36], [2, 200], [13, 340], [14, 40], [15, 190], [16, 40], [17, 70], [18, 16], [19, 40], [20, 190], [21, 50], [22, 110]]
+  [[1, 36], [2, 200], [13, 340], [14, 40], [15, 190], [16, 40], [17, 70], [18, 16], [19, 64], [20, 190], [21, 50], [22, 110], [23, 70]]
     .forEach(([c, w]) => sh.setColumnWidth(c, w));
   sh.setColumnWidths(3, 10, 82);
   const grid = [];                                           // grid[r][c], 0-based
@@ -1341,25 +1341,27 @@ function writeStats_(ss, rows) {
 
   // 3) Наступні 3 дні — заявки, від найвищого пріоритету; колір — місце в пріоритеті
   const test = f4Test_(), WD = ["Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"], now = new Date();
-  const D = [["#", "Наступні 3 дні: заявки на F4", "Бал", "Статус"]], tones = [[null, null, null, null]];
+  const D = [["#", "Наступні 3 дні: заявки на F4", "Бал", "Статус", "F4 до цього"]], tones = [Array(5).fill(null)];
+  const from = f4YearStart_(), yesBefore = (name, key) => rows.filter((x) => x.name === name && x.status === F4_YES && x.date >= from &&
+    dayKey_(x.date) < key && (test || !isTestF4_(x))).length;
   for (let k = 1; k <= 3; k++) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k, 12), key = dayKey_(d);
     const reqs = rows.filter((r) => r.status !== F4_CANCEL && dayKey_(r.date) === key && (test || !isTestF4_(r)))
       .sort((a, b) => (place[a.name] || 1e9) - (place[b.name] || 1e9) || a.name.localeCompare(b.name, "uk"));
     const yes = reqs.filter((r) => r.status === F4_YES).length;
-    D.push([WD[d.getDay()] + " " + stamp_(d, "dd.MM"), "заявок: " + reqs.length + " · дозволено " + yes + " з " + F4_PER_DAY, "", ""]);
-    tones.push(Array(4).fill("#e3f2fd"));
-    if (!reqs.length) { D.push(["", "немає заявок", "", ""]); tones.push(Array(4).fill(null)); }
+    D.push([WD[d.getDay()] + " " + stamp_(d, "dd.MM"), "заявок: " + reqs.length + " · дозволено " + yes + " з " + F4_PER_DAY, "", "", ""]);
+    tones.push(Array(5).fill("#e3f2fd"));
+    if (!reqs.length) { D.push(["", "немає заявок", "", "", ""]); tones.push(Array(5).fill(null)); }
     reqs.forEach((r) => {
       const p = st.list[place[r.name] - 1];
-      D.push([p ? place[r.name] : "—", r.name, p ? (p.ban ? "бан" : p.score) : "не студент", (CAL_ICON[r.status] || "") + " " + r.status]);
-      tones.push(Array(4).fill(tone(p)));
+      D.push([p ? place[r.name] : "—", r.name, p ? (p.ban ? "бан" : p.score) : "не студент", (CAL_ICON[r.status] || "") + " " + r.status, yesBefore(r.name, key)]);
+      tones.push(Array(5).fill(tone(p)));
     });
   }
   D.forEach((r, i) => put(i, D0, r));
-  box(1, D0, D.length, 4, "#e0f2f1");
-  fmt.push([2, D0, D.length - 1, 4, (g) => g.setBackgrounds(tones.slice(1))]);
-  D.forEach((r, i) => { if (i && tones[i][0] === "#e3f2fd") fmt.push([i + 1, D0, 1, 4, (g) => g.setFontWeight("bold")]); });
+  box(1, D0, D.length, 5, "#e0f2f1");
+  fmt.push([2, D0, D.length - 1, 5, (g) => g.setBackgrounds(tones.slice(1))]);
+  D.forEach((r, i) => { if (i && tones[i][0] === "#e3f2fd") fmt.push([i + 1, D0, 1, 5, (g) => g.setFontWeight("bold")]); });
 
   // 4) Під таблицями: пояснення, далі підсумки
   let r0 = Math.max(n + 1, L.length, D.length) + 2;
@@ -1372,7 +1374,7 @@ function writeStats_(ss, rows) {
       " за очікування (½ бала за день від останнього F4; хто ще не брав — " + PRIO_W.waitMax + "; хто вже має майбутній F4 — 0). Відхилені заявки на бал не впливають.",
     "Кольори в пріоритеті: червоний — зараз бан F4 (стоїть унизу, без балу); помаранчевий — колись не подав(ла) звіт. Колонка «Чому такий бал» — з чого склався бал (повністю видно, якщо клацнути клітинку).",
     "Лідерборд (посередині): хто скільки F4 узяв (дозволених) і скільки звітів подав із тих, що вже мали бути.",
-    "Наступні 3 дні (праворуч): усі заявки на завтра й два дні після, від найвищого пріоритету; # — місце в пріоритеті. Колір: зелений — верхня третина, жовтий — середня, помаранчевий — нижня, червоний — бан, сірий — не студент.",
+    "Наступні 3 дні (праворуч): усі заявки на завтра й два дні після, від найвищого пріоритету; # — місце в пріоритеті; «F4 до цього» — скільки дозволених F4 людина мала цього навчального року до того дня. Колір: зелений — верхня третина, жовтий — середня, помаранчевий — нижня, червоний — бан, сірий — не студент.",
     "Аркуш перезаписується повністю — правити тут нічого не треба: рішення приймай у «Календарі» чи «Запитах».",
   ];
   put(r0 - 1, 1, ["ℹ️ Як читати цю сторінку"]); fmt.push([r0, 1, 1, 1, (g) => g.setFontWeight("bold").setFontSize(12)]);
@@ -1393,7 +1395,7 @@ function writeStats_(ss, rows) {
   for (let i = 0; i < H; i++) { const r = grid[i] || []; out.push(Array.from({ length: W }, (_, j) => (r[j] === undefined ? "" : r[j]))); }
   sh.getRange(1, 1, H, W).setValues(out);
   fmt.forEach(([r, c, nr, nc, fn]) => fn(sh.getRange(r, c, nr, nc)));
-  sh.getRange(1, 1, H, 22).setVerticalAlignment("middle");
+  sh.getRange(1, 1, H, 23).setVerticalAlignment("middle");
   sh.setFrozenRows(1);
 }
 
